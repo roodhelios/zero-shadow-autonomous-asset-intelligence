@@ -64,7 +64,7 @@ python -m engine demo ec2-compare
 python -m engine demo ec2-addresses
 ```
 
-The catalog lists all 18 bundled temporary exercises and their dependencies, including
+The catalog lists all 19 bundled temporary exercises and their dependencies, including
 `python -m engine demo s3-policy` for the retained policy-evidence workflow. Help
 and listing do not load optional signing packages. Existing `python -m engine.demo_*`
 commands still work. `demo` accepts only the listed names and no external input paths.
@@ -72,6 +72,10 @@ For separately saved bucket and account Block Public Access settings, run
 `python -m engine demo s3-access`. The [control review guide](docs/s3-access-controls.md)
 explains combined claims, missing-data states and retained report verification.
 It preserves the reviewed finding and does not establish live exposure or remediation.
+To restore a policy-derived S3 assessment together with its exact originals, run
+`python -m engine demo s3-archive`. The [S3 archive quickstart](docs/s3-policy-archive.md)
+retains six replay inputs, removes the temporary originals and checks native SQLite
+replay after restoration. Archived source is compared with trusted code, never executed.
 
 To retain your own reviewed files rather than run a temporary exercise:
 
@@ -90,6 +94,7 @@ keeps its original scope, input, date, pin and new-output requirements.
 | Retain and reproduce an osquery assessment | `demo inventory` | [Inventory and assessment commands](docs/local-workflows.md#retain-a-reviewed-inventory-assessment) |
 | Export later-date queues directly from a retained assessment | `demo inventory` | [Verified dated queues](docs/assessment-queues.md) |
 | Restore an assessment with its replay inputs | `demo assessment-archive` | [Assessment archive](docs/assessment-archive.md) |
+| Restore an S3 policy assessment with listing, policy and review context | `demo s3-archive` | [S3 policy archive](docs/s3-policy-archive.md) |
 | Compare saved EC2 batches | `demo ec2-compare` | [Discovery comparison](docs/ec2-discovery-comparison.md) |
 | Explain changed interface address claims | `demo ec2-addresses` | [Address differences and limits](docs/ec2-discovery-comparison.md#review-interface-address-differences) |
 | Locate distinct instance IDs claiming the same address | `python -m engine.discovery.ec2_address_review demo` | [Shared-claim review and original rows](docs/ec2-shared-addresses.md) |

@@ -23,8 +23,8 @@ class WorkflowCatalogTests(unittest.TestCase):
             importer.assert_not_called()
         report = json.loads(output.getvalue())
         self.assertEqual(report['schema_version'], 1)
-        self.assertEqual(len(report['workflows']), 18)
-        self.assertEqual(len({item['name'] for item in report['workflows']}), 18)
+        self.assertEqual(len(report['workflows']), 19)
+        self.assertEqual(len({item['name'] for item in report['workflows']}), 19)
         self.assertEqual(sum(item['dependencies'] == 'requirements-review.txt'
                              for item in report['workflows']), 3)
 
@@ -81,6 +81,18 @@ class WorkflowCatalogTests(unittest.TestCase):
         self.assertEqual(report['status'], 's3_policy_assessment_exercise_passed')
         self.assertTrue(report['assessment_input_verified'])
         self.assertFalse(report['effective_exposure_verified'])
+
+
+    def test_catalogued_s3_archive_restores_complete_inputs_without_site_packages(self):
+        result = subprocess.run([sys.executable, '-S', '-m', 'engine', 'demo', 's3-archive'],
+                                cwd=ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report['status'], 's3_policy_archive_exercise_passed')
+        self.assertEqual(report['restored_files'], 6)
+        self.assertTrue(report['original_files_removed'])
+        self.assertTrue(report['exact_bytes_restored'])
+        self.assertFalse(report['archived_code_executed'])
 
 
 if __name__ == '__main__':
