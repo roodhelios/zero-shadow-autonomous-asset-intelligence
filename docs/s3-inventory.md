@@ -83,8 +83,10 @@ model dispatch. A changed model requires a new reviewed assessment.
 The existing dated queue commands also work after complete assessment replay.
 Follow the [pinned queue steps](inventory-commands.md#produce-and-reproduce-a-dated-queue)
 with this assessment database and the S3 original in each `--export` argument.
-The osquery version-1 archive format deliberately refuses S3 assessments until a
-separate source-complete archive contract is implemented and tested.
+The osquery version-1 archive format deliberately refuses S3 assessments. The
+separate [S3 policy archive](s3-policy-archive.md) now restores assessments produced
+from the saved-policy workflow with all six exact replay inputs. Arbitrary supplied
+S3 findings and separate Block Public Access reports are outside that archive format.
 
 The exact input SHA-256 and one-based `bucket_record` references identify original
 `Buckets` array entries even though assets are sorted. Account-qualified source

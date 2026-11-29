@@ -80,6 +80,8 @@ facts, whitespace or extra findings rejects this exact-input check. The review
 report binds the listing, policy, context and allowlisted current review source
 digests. The finding's source field carries that binding ID. Keep the originals
 and report separately; the assessment is not a self-contained policy archive.
+The separate [S3 archive workflow](s3-policy-archive.md) packages the closed assessment,
+exact originals, report and generated findings, then replays them before restoration.
 
 Without `--assessment`, verification reproduces the report only and explicitly
 returns `assessment_input_verified: false`. A forged/re-pinned report cannot change
