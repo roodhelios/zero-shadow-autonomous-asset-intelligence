@@ -64,7 +64,7 @@ python -m engine demo ec2-compare
 python -m engine demo ec2-addresses
 ```
 
-The catalog lists all 19 bundled temporary exercises and their dependencies, including
+The catalog lists all 20 bundled temporary exercises and their dependencies, including
 `python -m engine demo s3-policy` for the retained policy-evidence workflow. Help
 and listing do not load optional signing packages. Existing `python -m engine.demo_*`
 commands still work. `demo` accepts only the listed names and no external input paths.
@@ -76,6 +76,13 @@ To restore a policy-derived S3 assessment together with its exact originals, run
 `python -m engine demo s3-archive`. The [S3 archive quickstart](docs/s3-policy-archive.md)
 retains six replay inputs, removes the temporary originals and checks native SQLite
 replay after restoration. Archived source is compared with trusted code, never executed.
+
+For a saved bucket-policy JSON document, run `python -m engine demo s3-document`.
+Expect three preserved statements, wildcard-principal Allow records `[1, 2]`, and
+one Deny record `[3]`. Conditions and denies stay visible without removing Allow
+statements from the review queue. This inventories policy text; it does not evaluate
+IAM authorization or generate a finding. See the [saved policy document quickstart](docs/s3-policy-document.md)
+for private retention, original-byte pins and complete report replay.
 
 To retain your own reviewed files rather than run a temporary exercise:
 

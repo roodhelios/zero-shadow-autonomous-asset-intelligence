@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "scope": "synthetic",
+  "account": "123456789012",
+  "bucket": "fixture-audit-records",
+  "captured_at": "2026-11-30T00:00:00Z"
+}

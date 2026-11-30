@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ReviewRead", "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::fixture-audit-records/*"},
+    {"Sid": "ReviewConditional", "Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::fixture-audit-records", "Condition": {"StringEquals": {"aws:PrincipalOrgID": "o-synthetic"}}},
+    {"Sid": "TransportDeny", "Effect": "Deny", "Principal": "*", "Action": "s3:*", "Resource": ["arn:aws:s3:::fixture-audit-records", "arn:aws:s3:::fixture-audit-records/*"], "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
+  ]
+}
