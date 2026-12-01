@@ -1,16 +1,12 @@
 """Exercise the combined saved S3 case and unchanged native SQLite assessment."""
 
 from contextlib import redirect_stdout
-from datetime import date, datetime, timezone
 from io import StringIO
 import json
 from pathlib import Path
 import tempfile
 
-from database.inventory_assessment_cli import retain_assessment
-from database.inventory_cli import store_export
 from engine.discovery import s3_capture_case as case
-from engine.discovery import s3_access_review as access
 from engine.discovery import s3_policy_review as policy
 
 
@@ -33,17 +29,13 @@ def exercise():
         checked = _run(['verify', *common, str(output), '--expected-report-sha256', created['report_sha256']])
         report = policy._json(output.read_bytes())
         selection_data, originals = case.load_inputs(inputs/'selection.json', **options)
-        discovery, assessment = root/'discovery.sqlite', root/'assessment.sqlite'
-        store_export(inputs/case.FILES['listing'], discovery, source_format='s3', account='123456789012',
-            scope='synthetic', observed_at=datetime(2026, 11, 24, tzinfo=timezone.utc))
-        retained = retain_assessment(discovery, policy.finding_bytes(report['access_review']['policy_review']),
-            (Path(__file__).resolve().parents[1]/'examples/ownership-directory.json').read_bytes(), assessment,
-            as_of=date(2026, 11, 24), assessed_at=datetime(2026, 11, 24, 1, tzinfo=timezone.utc),
-            export_data=originals['listing'])
-        access_data = policy._canonical(report['access_review'])
-        verified = access.verify_access(access_data, *(originals[n] for n in access.INPUTS),
-            expected_report_sha256=policy._digest(access_data), assessment=assessment, scope='synthetic',
-            **{'expected_'+n+'_sha256': report['selection']['input_sha256'][n] for n in access.INPUTS})
+        assessment = root/'assessment.sqlite'
+        owners = Path(__file__).resolve().parents[1]/'examples/ownership-directory.json'
+        retained = _run(['assess', *common, '--directory', str(owners),
+            '--expected-directory-sha256', policy._digest(owners.read_bytes()), '--as-of', '2026-11-24',
+            '--assessed-at', '2026-11-24T01:00:00Z', '--output', str(assessment)])
+        verified = _run(['verify', *common, str(output), '--expected-report-sha256', created['report_sha256'],
+            '--assessment', str(assessment), '--expected-assessment-sha256', retained['assessment_sha256']])
         changed = dict(originals)
         document_context = policy._json(changed['document_context'])
         document_context['captured_at'] = '2026-11-30T00:00:00Z'
@@ -57,7 +49,7 @@ def exercise():
             pass
         else:
             raise ValueError('cross-window document accepted')
-        return dict(status='s3_capture_case_exercise_passed', asset_count=retained['inventory_asset_count'],
+        return dict(status='s3_capture_case_exercise_passed', asset_count=retained['asset_count'],
             finding_count=checked['finding_count'], view_pair=checked['view_pair'],
             statement_count=report['document_review']['statement_count'],
             assessment_input_verified=verified['assessment_input_verified'],

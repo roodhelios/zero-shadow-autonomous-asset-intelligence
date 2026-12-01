@@ -56,9 +56,48 @@ python -m engine s3-case verify "$selection" "$review_root/case.json" --scope sy
 Expect `s3_capture_case_fixture_created`, `s3_capture_case_created` and
 `s3_capture_case_reproduced`. The new input directory is 0700; all nine input files
 and the retained report are 0600. Existing paths are never replaced. The case verifier
-reproduces the complete case, not a database; the temporary demo separately exercises
-native assessment retention/reproduction. Remove this fixture when finished with
+reproduces the complete case; the optional assessment path below also checks its
+selected native database. Remove this fixture when finished with
 `rm -r -- "$review_root"`. Keep real originals and reports outside Git.
+
+## Retain the reviewed assessment in SQLite
+
+The `assess` command makes the native assessment path available for retained cases,
+without writing a custom Python driver. First run the fixture/create recipe above.
+Independently select and pin your ownership directory, then run:
+
+```bash
+owners=examples/ownership-directory.json
+owners_pin=$(sha256sum "$owners" | cut -d ' ' -f 1)
+python -m engine s3-case assess "$selection" --scope synthetic \
+  --expected-selection-sha256 "$selection_pin" --directory "$owners" \
+  --expected-directory-sha256 "$owners_pin" --as-of 2026-11-24 \
+  --assessed-at 2026-11-24T01:00:00Z --output "$review_root/assessment.sqlite"
+assessment_pin=$(sha256sum "$review_root/assessment.sqlite" | cut -d ' ' -f 1)
+python -m engine s3-case verify "$selection" "$review_root/case.json" --scope synthetic \
+  --expected-selection-sha256 "$selection_pin" --expected-report-sha256 "$report_pin" \
+  --assessment "$review_root/assessment.sqlite" --expected-assessment-sha256 "$assessment_pin"
+```
+
+Expect `s3_capture_case_assessment_stored`, two assets and one unchanged finding,
+then `s3_capture_case_reproduced` with `assessment_input_verified: true`. The new
+database is mode 0600. All eight originals are checked before assessment. A temporary
+discovery import uses the selected window start as its claimed observation time.
+The explicit assessment timestamp must not precede the window end. Native assessment
+retention and current-model replay both pass before exclusive database publication.
+Existing outputs are preserved. This path was added with assistant support.
+
+The database retains native inventory/assessment inputs, ownership decisions and
+plans; it is not an archive of the eight originals or the combined case report.
+Keep those files and their independent pins. Verification snapshots the closed
+database, checks its independent pin before SQLite reads, reproduces its current
+model and requires its exact findings to match the reproduced case. Database
+sidecars reject. The ownership input is bounded to 256 KiB and the database to
+16 MiB. The database pin selects exact recorded ownership/date inputs; it does not
+authenticate an owner or establish source truth. A case with no supplied policy
+finding cannot create this first assessment. Differing document/control views
+remain in the case report and do not suppress or manufacture findings. No changes
+are applied to an asset, and no tickets or AWS requests are sent.
 
 ## Select authorized saved inputs
 

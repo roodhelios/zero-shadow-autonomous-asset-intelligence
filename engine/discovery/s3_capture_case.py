@@ -1,13 +1,14 @@
 """Review saved S3 document, status and controls under one independently selected capture window."""
 
 import argparse
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
 import sys
+import tempfile
 
 from engine.discovery import s3_access_review as access
 from engine.discovery import s3_policy_document as document
@@ -16,6 +17,8 @@ from engine.discovery.fixture_discovery import ALLOWED_SCOPES
 
 SELECTION_LIMIT = 8192
 REPORT_LIMIT = 256 * 1024
+DIRECTORY_LIMIT = 256 * 1024
+ASSESSMENT_LIMIT = 16 * 1024 * 1024
 FILES = dict(listing='s3-list-buckets.json', policy='s3-policy-status.json', context='s3-policy-review.json',
     bucket_controls='s3-bucket-controls.json', account_controls='s3-account-controls.json',
     control_context='s3-control-context.json', document='s3-policy-document.json',
@@ -97,15 +100,73 @@ def review_case(selection_data, originals, *, expected_selection_sha256, scope):
     return report
 
 
-def verify_case(report_data, selection_data, originals, *, expected_report_sha256, **options):
+def verify_case(report_data, selection_data, originals, *, expected_report_sha256,
+                assessment=None, expected_assessment_sha256=None, **options):
     policy._pin(report_data, expected_report_sha256, REPORT_LIMIT)
     expected = review_case(selection_data, originals, **options)
     if policy._canonical(policy._json(report_data)) != policy._canonical(expected):
         raise ValueError('complete capture case did not reproduce')
-    return dict(status='s3_capture_case_reproduced', report_sha256=expected_report_sha256,
+    result = dict(status='s3_capture_case_reproduced', report_sha256=expected_report_sha256,
         view_pair=expected['view_pair'], manual_attention_count=len(expected['manual_attention']),
         finding_count=int(expected['access_review']['policy_review']['finding_record'] is not None),
         semantic_consistency_verified=False, effective_exposure_verified=False)
+    if (assessment is None) != (expected_assessment_sha256 is None):
+        raise ValueError('assessment path and independent pin must be supplied together')
+    if assessment is not None:
+        from database.inventory_assessment_verify import verify_assessment
+        assessment = Path(assessment)
+        if any(Path(str(assessment)+suffix).exists() or Path(str(assessment)+suffix).is_symlink()
+               for suffix in ('-wal', '-shm', '-journal')):
+            raise ValueError('closed assessment without sidecars required')
+        captured = policy._read_input(assessment, ASSESSMENT_LIMIT)
+        policy._pin(captured, expected_assessment_sha256, ASSESSMENT_LIMIT)
+        with tempfile.TemporaryDirectory(prefix='s3-case-assessment-check-') as temporary:
+            snapshot = Path(temporary)/'assessment.sqlite'
+            snapshot.write_bytes(captured); snapshot.chmod(0o600)
+            checked = verify_assessment(snapshot, originals['listing'], require_model_binding=True)
+        finding_data = policy.finding_bytes(expected['access_review']['policy_review'])
+        if checked['input_sha256']['findings'] != policy._digest(finding_data):
+            raise ValueError('assessment differs from exact combined-case finding')
+        result.update(assessment_input_verified=True, assessment_sha256=expected_assessment_sha256)
+    return result
+
+
+def assess_case(selection_data, originals, directory_data, output, *, expected_selection_sha256,
+                expected_directory_sha256, scope, as_of, assessed_at):
+    """Retain a verified native assessment before exclusively publishing the new database."""
+    from database.inventory_assessment_cli import retain_assessment
+    from database.inventory_assessment_verify import verify_assessment
+    from database.inventory_cli import store_export
+    report = review_case(selection_data, originals,
+                         expected_selection_sha256=expected_selection_sha256, scope=scope)
+    policy._pin(directory_data, expected_directory_sha256, DIRECTORY_LIMIT)
+    review_date = date.fromisoformat(as_of)
+    if review_date.isoformat() != as_of:
+        raise ValueError('canonical review date required')
+    assessment_time = _instant(assessed_at)
+    if assessment_time < _instant(report['selection']['window_end']):
+        raise ValueError('assessment cannot precede the selected capture window end')
+    finding = policy.finding_bytes(report['access_review']['policy_review'])
+    if not finding:
+        raise ValueError('a case without a supplied policy finding cannot create an assessment')
+    with tempfile.TemporaryDirectory(prefix='s3-case-assessment-', dir=Path(output).parent) as temporary:
+        root = Path(temporary); listing = root/'listing.json'; listing.write_bytes(originals['listing'])
+        listing.chmod(0o600); discovery = root/'discovery.sqlite'; assessment = root/'assessment.sqlite'
+        store_export(listing, discovery, scope=scope, source_format='s3',
+            account=report['access_review']['policy_review']['account'],
+            observed_at=_instant(report['selection']['window_start']))
+        retained = retain_assessment(discovery, finding, directory_data, assessment,
+            as_of=review_date, assessed_at=assessment_time, export_data=originals['listing'])
+        checked = verify_assessment(assessment, originals['listing'], require_model_binding=True)
+        if checked['input_sha256']['findings'] != policy._digest(finding):
+            raise ValueError('retained findings did not reproduce')
+        captured = policy._read_input(assessment, ASSESSMENT_LIMIT)
+        # Publish only after complete native replay. Existing paths are preserved.
+        os.link(assessment, Path(output))
+    return dict(status='s3_capture_case_assessment_stored', assessment_sha256=policy._digest(captured),
+        finding_count=retained['finding_count'], asset_count=retained['inventory_asset_count'],
+        ownership_directory_sha256=expected_directory_sha256, assessment_input_verified=True,
+        source_truth_verified=False, effective_exposure_verified=False, remediation_performed=False)
 
 
 def load_inputs(selection_path, *, expected_selection_sha256, scope):
@@ -154,14 +215,20 @@ def main(argv=None):
     commands.add_parser('demo', help='temporary combined review and native assessment reproduction')
     fixture = commands.add_parser('fixture', allow_abbrev=False)
     fixture.add_argument('--directory', type=Path, required=True)
-    for name in ('create', 'verify'):
+    for name in ('create', 'verify', 'assess'):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument('selection', type=Path)
         sub.add_argument('--expected-selection-sha256', required=True)
         sub.add_argument('--scope', choices=sorted(ALLOWED_SCOPES), required=True)
-        if name == 'create': sub.add_argument('--output', type=Path, required=True)
+        if name in ('create', 'assess'): sub.add_argument('--output', type=Path, required=True)
         else:
             sub.add_argument('report', type=Path); sub.add_argument('--expected-report-sha256', required=True)
+            sub.add_argument('--assessment', type=Path)
+            sub.add_argument('--expected-assessment-sha256')
+        if name == 'assess':
+            sub.add_argument('--directory', type=Path, required=True)
+            sub.add_argument('--expected-directory-sha256', required=True)
+            sub.add_argument('--as-of', required=True); sub.add_argument('--assessed-at', required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == 'demo':
@@ -173,7 +240,12 @@ def main(argv=None):
             selection, originals = load_inputs(args.selection, **options)
             if args.command == 'verify':
                 result = verify_case(policy._read_input(args.report, REPORT_LIMIT), selection, originals,
-                    expected_report_sha256=args.expected_report_sha256, **options)
+                    expected_report_sha256=args.expected_report_sha256, assessment=args.assessment,
+                    expected_assessment_sha256=args.expected_assessment_sha256, **options)
+            elif args.command == 'assess':
+                result = assess_case(selection, originals, policy._read_input(args.directory, DIRECTORY_LIMIT),
+                    args.output, expected_directory_sha256=args.expected_directory_sha256,
+                    as_of=args.as_of, assessed_at=args.assessed_at, **options)
             else:
                 report = review_case(selection, originals, **options)
                 data = policy._canonical(report) + b'\n'; policy._publish(args.output, data.decode('utf-8'))
