@@ -19,6 +19,7 @@ SELECTION_LIMIT = 8192
 REPORT_LIMIT = 256 * 1024
 DIRECTORY_LIMIT = 256 * 1024
 ASSESSMENT_LIMIT = 16 * 1024 * 1024
+QUEUE_REPORT_LIMIT = 32 * 1024 * 1024
 FILES = dict(listing='s3-list-buckets.json', policy='s3-policy-status.json', context='s3-policy-review.json',
     bucket_controls='s3-bucket-controls.json', account_controls='s3-account-controls.json',
     control_context='s3-control-context.json', document='s3-policy-document.json',
@@ -100,6 +101,18 @@ def review_case(selection_data, originals, *, expected_selection_sha256, scope):
     return report
 
 
+def _assessment_data(assessment, expected_sha256):
+    assessment=Path(assessment)
+    def sidecars():
+        return any(Path(str(assessment)+suffix).exists() or Path(str(assessment)+suffix).is_symlink()
+                   for suffix in ('-wal','-shm','-journal'))
+    if sidecars():raise ValueError('closed assessment without sidecars required')
+    captured=policy._read_input(assessment,ASSESSMENT_LIMIT)
+    policy._pin(captured,expected_sha256,ASSESSMENT_LIMIT)
+    if sidecars():raise ValueError('assessment sidecars changed during capture')
+    return captured
+
+
 def verify_case(report_data, selection_data, originals, *, expected_report_sha256,
                 assessment=None, expected_assessment_sha256=None, **options):
     policy._pin(report_data, expected_report_sha256, REPORT_LIMIT)
@@ -114,12 +127,7 @@ def verify_case(report_data, selection_data, originals, *, expected_report_sha25
         raise ValueError('assessment path and independent pin must be supplied together')
     if assessment is not None:
         from database.inventory_assessment_verify import verify_assessment
-        assessment = Path(assessment)
-        if any(Path(str(assessment)+suffix).exists() or Path(str(assessment)+suffix).is_symlink()
-               for suffix in ('-wal', '-shm', '-journal')):
-            raise ValueError('closed assessment without sidecars required')
-        captured = policy._read_input(assessment, ASSESSMENT_LIMIT)
-        policy._pin(captured, expected_assessment_sha256, ASSESSMENT_LIMIT)
+        captured = _assessment_data(assessment,expected_assessment_sha256)
         with tempfile.TemporaryDirectory(prefix='s3-case-assessment-check-') as temporary:
             snapshot = Path(temporary)/'assessment.sqlite'
             snapshot.write_bytes(captured); snapshot.chmod(0o600)
@@ -129,6 +137,50 @@ def verify_case(report_data, selection_data, originals, *, expected_report_sha25
             raise ValueError('assessment differs from exact combined-case finding')
         result.update(assessment_input_verified=True, assessment_sha256=expected_assessment_sha256)
     return result
+
+
+def build_case_queues(selection_data,originals,assessment,*,expected_selection_sha256,
+                      expected_assessment_sha256,scope,as_of):
+    from database.inventory_assessment_queue import build_queues
+    review_date=date.fromisoformat(as_of)
+    if review_date.isoformat()!=as_of:raise ValueError('canonical review date required')
+    case=review_case(selection_data,originals,expected_selection_sha256=expected_selection_sha256,scope=scope)
+    case_data=policy._canonical(case)
+    captured=_assessment_data(assessment,expected_assessment_sha256)
+    with tempfile.TemporaryDirectory(prefix='s3-case-queues-') as temporary:
+        snapshot=Path(temporary)/'assessment.sqlite';snapshot.write_bytes(captured);snapshot.chmod(0o600)
+        verified=verify_case(case_data,selection_data,originals,expected_report_sha256=policy._digest(case_data),
+            expected_selection_sha256=expected_selection_sha256,scope=scope,assessment=snapshot,
+            expected_assessment_sha256=expected_assessment_sha256)
+        queues=build_queues(snapshot,originals['listing'],expected_database_sha256=expected_assessment_sha256,
+                            as_of=review_date)
+    result=dict(schema_version=1,report_type='verified-s3-capture-case-work-queues',
+        selection_sha256=expected_selection_sha256,case_report=case,case_verification=verified,
+        assessment_queues=queues,remediation_performed=False,
+        interpretation='Complete selected S3 views and exact retained finding inputs reproduced before '
+            'dated planning from one captured assessment. Supplied exposure, ownership and capture '
+            'claims remain unverified. No finding suppression, accepted ownership, ticket or remediation.')
+    if len(policy._canonical(result))+1>QUEUE_REPORT_LIMIT:
+        raise ValueError('case queue report exceeds bound')
+    return result
+
+
+def _queue_summary(document,status,digest):
+    dated=document['assessment_queues']['queue_document']
+    return dict(status=status,report_sha256=digest,as_of=dated['queues']['as_of'],
+        assigned_item_count=dated['queues']['assigned_item_count'],
+        unassigned_item_count=dated['queues']['unassigned_item_count'],
+        changed_item_count=dated['priority_comparison']['changed_item_count'],
+        all_selected_originals_checked=True,assessment_input_verified=True,remediation_performed=False)
+
+
+def verify_case_queues(report_data,selection_data,originals,assessment,*,expected_report_sha256,**options):
+    policy._pin(report_data,expected_report_sha256,QUEUE_REPORT_LIMIT)
+    retained=policy._json(report_data)
+    expected=build_case_queues(selection_data,originals,assessment,**options)
+    if policy._canonical(retained)!=policy._canonical(expected):
+        raise ValueError('complete case queue report did not reproduce')
+    return _queue_summary(expected,'s3_capture_case_queues_reproduced',expected_report_sha256)
 
 
 def assess_case(selection_data, originals, directory_data, output, *, expected_selection_sha256,
@@ -215,16 +267,18 @@ def main(argv=None):
     commands.add_parser('demo', help='temporary combined review and native assessment reproduction')
     fixture = commands.add_parser('fixture', allow_abbrev=False)
     fixture.add_argument('--directory', type=Path, required=True)
-    for name in ('create', 'verify', 'assess'):
+    for name in ('create', 'verify', 'assess','queues','verify-queues'):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument('selection', type=Path)
         sub.add_argument('--expected-selection-sha256', required=True)
         sub.add_argument('--scope', choices=sorted(ALLOWED_SCOPES), required=True)
-        if name in ('create', 'assess'): sub.add_argument('--output', type=Path, required=True)
+        if name in ('create', 'assess','queues'): sub.add_argument('--output', type=Path, required=True)
         else:
             sub.add_argument('report', type=Path); sub.add_argument('--expected-report-sha256', required=True)
-            sub.add_argument('--assessment', type=Path)
-            sub.add_argument('--expected-assessment-sha256')
+        if name in ('verify','queues','verify-queues'):
+            sub.add_argument('--assessment', type=Path,required=name!='verify')
+            sub.add_argument('--expected-assessment-sha256',required=name!='verify')
+        if name in ('queues','verify-queues'):sub.add_argument('--as-of',required=True)
         if name == 'assess':
             sub.add_argument('--directory', type=Path, required=True)
             sub.add_argument('--expected-directory-sha256', required=True)
@@ -246,6 +300,15 @@ def main(argv=None):
                 result = assess_case(selection, originals, policy._read_input(args.directory, DIRECTORY_LIMIT),
                     args.output, expected_directory_sha256=args.expected_directory_sha256,
                     as_of=args.as_of, assessed_at=args.assessed_at, **options)
+            elif args.command in ('queues','verify-queues'):
+                queue_options=dict(options,expected_assessment_sha256=args.expected_assessment_sha256,as_of=args.as_of)
+                if args.command=='verify-queues':
+                    result=verify_case_queues(policy._read_input(args.report,QUEUE_REPORT_LIMIT),selection,originals,
+                        args.assessment,expected_report_sha256=args.expected_report_sha256,**queue_options)
+                else:
+                    document=build_case_queues(selection,originals,args.assessment,**queue_options)
+                    data=policy._canonical(document)+b'\n';policy._publish(args.output,data.decode('utf-8'))
+                    result=_queue_summary(document,'s3_capture_case_queues_exported',policy._digest(data))
             else:
                 report = review_case(selection, originals, **options)
                 data = policy._canonical(report) + b'\n'; policy._publish(args.output, data.decode('utf-8'))

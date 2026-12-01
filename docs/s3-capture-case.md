@@ -136,6 +136,37 @@ full date/time, seconds, an explicit numeric offset or Z, and at most six fracti
 digits. Comparisons use exact datetime differences. This validates supplied time
 claims; it does not synchronize or authenticate clocks.
 
+## Export dated queues from the complete case
+
+After `assess`, keep the eight originals, selection pin and assessment pin. A
+queue export now checks all selected views and the exact retained finding input
+before calling the existing dated planner against a private captured database:
+
+```sh
+python3 -m engine.discovery.s3_capture_case queues private/selection.json \
+  --scope synthetic --expected-selection-sha256 "$SELECTION_SHA256" \
+  --assessment private/assessment.sqlite --expected-assessment-sha256 "$ASSESSMENT_SHA256" \
+  --as-of 2026-11-30 --output private/queues.json
+python3 -m engine.discovery.s3_capture_case verify-queues private/selection.json \
+  private/queues.json --expected-report-sha256 "$QUEUE_SHA256" \
+  --scope synthetic --expected-selection-sha256 "$SELECTION_SHA256" \
+  --assessment private/assessment.sqlite --expected-assessment-sha256 "$ASSESSMENT_SHA256" \
+  --as-of 2026-11-30
+```
+
+Use the exported `report_sha256` as `QUEUE_SHA256` through an independent trusted
+channel. `python3 -S -m engine demo s3-case` exercises both commands with temporary
+synthetic inputs: one assigned item, zero changed priorities and successful replay.
+No original ownership-directory or discovery-database path is needed after assessment.
+
+The private, exclusively created report includes the complete case, its assessment
+verification and native dated queues. It is bounded to 32 MiB. Replay compares every
+field under the current model; a repinned edit is insufficient. The assessment is
+bounded to 16 MiB, captured once after pin validation, and rejected with SQLite
+sidecars. Dates must be canonical and cannot precede the retained baseline. Trust
+private ancestors and cooperative writers. Claims remain unauthenticated, and
+queue assignment does not mean accepted ownership, an opened ticket or remediation.
+
 ## Keep differing views visible
 
 The report retains both complete component reports. `view_pair` describes the

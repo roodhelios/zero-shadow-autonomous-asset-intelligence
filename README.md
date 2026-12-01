@@ -97,6 +97,12 @@ directly from the selected eight originals and a pinned ownership directory.
 Case verification can check that independently pinned database and its exact
 finding inputs. This plans local review work; it performs no remediation.
 
+Use `python -m engine s3-case queues` and `verify-queues` for dated work queues
+that reproduce the complete selected case and pinned assessment first. The
+[dated queue example](docs/s3-capture-case.md#export-dated-queues-from-the-complete-case)
+needs the eight originals and retained assessment, without the original ownership
+directory or discovery database. The temporary S3 case demo exercises this path too.
+
 To retain your own reviewed files rather than run a temporary exercise:
 
 ```bash
