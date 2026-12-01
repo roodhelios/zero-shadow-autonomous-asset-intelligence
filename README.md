@@ -91,6 +91,12 @@ SQLite. The [combined case quickstart](docs/s3-capture-case.md) also retains pri
 fixture files and a complete report. Differing views remain visible for manual review;
 the command does not choose ground truth or infer effective public access.
 
+The same [combined case guide](docs/s3-capture-case.md#retain-the-reviewed-assessment-in-sqlite)
+now shows `python -m engine s3-case assess` to retain a native SQLite assessment
+directly from the selected eight originals and a pinned ownership directory.
+Case verification can check that independently pinned database and its exact
+finding inputs. This plans local review work; it performs no remediation.
+
 To retain your own reviewed files rather than run a temporary exercise:
 
 ```bash
