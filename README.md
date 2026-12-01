@@ -64,7 +64,7 @@ python -m engine demo ec2-compare
 python -m engine demo ec2-addresses
 ```
 
-The catalog lists all 20 bundled temporary exercises and their dependencies, including
+The catalog lists all 21 bundled temporary exercises and their dependencies, including
 `python -m engine demo s3-policy` for the retained policy-evidence workflow. Help
 and listing do not load optional signing packages. Existing `python -m engine.demo_*`
 commands still work. `demo` accepts only the listed names and no external input paths.
@@ -83,6 +83,13 @@ one Deny record `[3]`. Conditions and denies stay visible without removing Allow
 statements from the review queue. This inventories policy text; it does not evaluate
 IAM authorization or generate a finding. See the [saved policy document quickstart](docs/s3-policy-document.md)
 for private retention, original-byte pins and complete report replay.
+
+To review policy text, status and controls together, run `python -m engine demo s3-case`.
+It binds all eight originals through one independently pinned selection, checks the
+same bucket/account and capture window, and reproduces the unchanged finding in
+SQLite. The [combined case quickstart](docs/s3-capture-case.md) also retains private
+fixture files and a complete report. Differing views remain visible for manual review;
+the command does not choose ground truth or infer effective public access.
 
 To retain your own reviewed files rather than run a temporary exercise:
 

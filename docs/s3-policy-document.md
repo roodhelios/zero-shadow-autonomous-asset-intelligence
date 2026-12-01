@@ -113,7 +113,8 @@ These references support the structural inventory. This tool is not IAM Access
 Analyzer and does not reproduce its public-policy classification.
 
 The useful distinction is a review candidate versus an authorization decision.
-Next: bind a separately saved policy document, status response and access-control
-review under explicit capture windows, preserving disagreements rather than
-silently selecting one source as authoritative. This implementation and its fixtures
-were prepared with assistant support.
+The separate [combined capture case](s3-capture-case.md) now binds document, status
+and access-control views under explicit capture windows while retaining manual
+attention states. It does not select one view as authoritative. Next: independently
+authenticate the capture context without treating signatures as proof of collection
+truth. This implementation and its fixtures were prepared with assistant support.
