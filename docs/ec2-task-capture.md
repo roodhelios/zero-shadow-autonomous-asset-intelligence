@@ -75,3 +75,7 @@ service or rollback-resistant distribution. Repeated verification is allowed. So
 truth and collection completeness stay unverified. Next: independently authenticated
 task issuance and explicit operator selection before any stateful acceptance.
 Prepared with assistant support and deterministic synthetic signature tests.
+
+For independently enrolled issuer authentication and explicit task-ID selection,
+continue with the [task issuance workflow](ec2-task-issuance.md). That workflow
+authenticates task delivery claims but still does not consume a task or prove AWS origin.
