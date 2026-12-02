@@ -45,6 +45,12 @@ completed remediation. A nonzero exit means the exercise did not complete.
 
 ## Choose a local workflow
 
+To authenticate an independently issued EC2 collection task before checking its
+collector claim, run `python -m engine.discovery.ec2_task_issuance demo`. The
+[issuer workflow](docs/ec2-task-issuance.md) uses separate purpose-specific policies
+and explicit task selection. It keeps roster differences visible and does not consume
+the task or establish AWS origin.
+
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
 [case-directory quickstart](docs/s3-case-directory.md) combines the eight selected
