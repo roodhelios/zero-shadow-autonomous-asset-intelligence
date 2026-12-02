@@ -45,6 +45,13 @@ completed remediation. A nonzero exit means the exercise did not complete.
 
 ## Choose a local workflow
 
+For a complete S3 case in one retained private directory, first run
+`python -m engine.s3_case_directory demo`. The
+[case-directory quickstart](docs/s3-case-directory.md) combines the eight selected
+originals, complete case, native assessment and dated queues with one receipt.
+It reproduces after the separate original paths and ownership file are removed.
+This is local evidence retention, not cloud discovery or remediation.
+
 For a saved S3 bucket listing, run
 `python -m engine discover-s3 examples/s3-list-buckets.json --scope synthetic --account 123456789012`.
 Expect two correlated object-storage assets, original-row references and unknown
