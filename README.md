@@ -138,6 +138,12 @@ keeps its original scope, input, date, pin and new-output requirements.
 | Retain, restore and select ordered EC2 reviews | `demo ec2-history-archive` | [History archive](docs/ec2-history-archive.md), [enrollment](docs/ec2-history-enrollment.md) |
 | Verify separately enrolled operator consent | `demo ec2-operator` | [Operator acceptance](docs/ec2-operator-acceptance.md) |
 
+To bind a saved collector claim to one independently selected recipient task, run
+`python -m engine.discovery.ec2_task_capture demo`. The
+[task-bound capture guide](docs/ec2-task-capture.md) checks the exact roster and a
+recipient-selected capture window, then rejects reuse for another task. Repeated
+verification of the same task is still allowed; no live collection occurs.
+
 Signing exercises require the optional `requirements-review.txt` dependencies.
 Install those in a virtual environment only if choosing a signing workflow:
 
