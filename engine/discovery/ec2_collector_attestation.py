@@ -19,7 +19,7 @@ FIELDS = {'schema_version', 'purpose', 'scope', 'account', 'region', 'audience',
           'export_sha256', 'expectations_sha256', 'captured_at', 'expires_at', 'signature_b64'}
 
 
-def _authority(data, pin, *, scope, account, region, audience, key_id, at, signing=False):
+def _authority(data, pin, *, scope, account, region, audience, key_id, at, signing=False, purpose=PURPOSE):
     if type(data) is not bytes or not 0 < len(data) <= 64 * 1024:
         raise ValueError('bounded collector policy required')
     _pin(data, pin)
@@ -31,7 +31,7 @@ def _authority(data, pin, *, scope, account, region, audience, key_id, at, signi
         raise ValueError('collector policy context differs')
     authority = _canonical(policy['authority']).encode('ascii')
     return _policy(authority, hashlib.sha256(authority).hexdigest(), audience, key_id, at,
-                   signing=signing, purpose=PURPOSE)
+                   signing=signing, purpose=purpose)
 
 
 def _window(claim, key, maximum, at):
