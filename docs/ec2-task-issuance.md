@@ -90,3 +90,7 @@ AWS origin, truthful capture time, latest task selection, collection completenes
 remediation. A valid issuer can authorize several tasks. Repeated verification remains
 allowed. Next: explicit durable task consumption with transaction and concurrency
 evidence before claiming one-time acceptance. Prepared with assistant support.
+
+To consume a selected task in one retained recipient-local store, continue with
+[durable acceptance](ec2-task-acceptance.md). The separate acceptance command
+reverifies all evidence before committing state. Read-only verification remains repeatable.

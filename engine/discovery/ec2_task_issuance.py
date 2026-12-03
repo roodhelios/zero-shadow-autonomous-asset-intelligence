@@ -106,7 +106,7 @@ def verify_issued_capture(export, roster, request, issuance, issuer_policy, clai
             'replay consumption, complete collection or remediation is established.')
 
 
-def exercise():
+def _fixture_inputs():
     SigningKey, _ = _crypto()
     issuer, collector = SigningKey.generate(), SigningKey.generate()
     root = Path(__file__).resolve().parents[2]
@@ -135,15 +135,22 @@ def exercise():
             expected_request_sha256=digest(selected), expected_policy_sha256=digest(collector_policy),
             key_id='fixture-collector', seed=collector.encode(), captured_at='2026-11-22T12:00:30Z',
             expires_at='2026-11-22T12:09:00Z', **context))
-    def verify(selected, selected_claim, task_id):
-        return verify_issued_capture(export, roster, selected, issuance, issuer_policy, selected_claim,
-            collector_policy, expected_request_sha256=digest(selected), expected_issuance_sha256=digest(issuance),
+    def selected(selected_request, task_id):
+        selected_claim = claim(selected_request)
+        return dict(export=export, roster=roster, request=selected_request, issuance=issuance,
+            issuer_policy=issuer_policy, claim=selected_claim, collector_policy=collector_policy,
+            expected_request_sha256=digest(selected_request), expected_issuance_sha256=digest(issuance),
             expected_issuer_policy_sha256=digest(issuer_policy), expected_claim_sha256=digest(selected_claim),
             expected_collector_policy_sha256=digest(collector_policy), expected_task_id=task_id, **context)
-    result = verify(request, claim(request), task['task_id'])
     changed = encoded(task | {'task_id':'fixture-task-two'})
+    return selected(request, task['task_id']), selected(changed, 'fixture-task-two')
+
+
+def exercise():
+    inputs, changed = _fixture_inputs()
+    result = verify_issued_capture(**inputs)
     try:
-        verify(changed, claim(changed), 'fixture-task-two')
+        verify_issued_capture(**changed)
     except ValueError:
         pass
     else:

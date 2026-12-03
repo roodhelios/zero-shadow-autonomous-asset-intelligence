@@ -50,6 +50,11 @@ collector claim, run `python -m engine.discovery.ec2_task_issuance demo`. The
 [issuer workflow](docs/ec2-task-issuance.md) uses separate purpose-specific policies
 and explicit task selection. It keeps roster differences visible and does not consume
 the task or establish AWS origin.
+For state-changing recipient acceptance, run
+`python -m database.ec2_task_acceptance demo`. The
+[retained task-store workflow](docs/ec2-task-acceptance.md) commits the complete
+verified review with one local task-consumption marker and recovers its receipt
+after reopening. This requires retaining the same trusted SQLite store.
 
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
