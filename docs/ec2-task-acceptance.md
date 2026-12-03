@@ -90,8 +90,10 @@ successful acceptance. These are local test results, not a power-loss or filesys
 reliability certification.
 
 The store is capped at 10,000 tasks and 64 MiB, with at most 16 MiB per stored review.
-No automatic pruning, task-ID reuse, store replacement, backup restoration or
-cross-machine coordination is provided. Retain all consumed identities. Deleting,
+No automatic pruning, task-ID reuse, live store replacement or cross-machine
+coordination is provided. A separate [stopped-writer recovery workflow](ec2-task-recovery.md)
+now checks exact backup bytes against an independently selected checkpoint.
+Retain all consumed identities. Deleting,
 replacing, copying or rolling back the database can defeat global one-time use.
 Trust local storage and cooperating writers; this is not protection against a
 malicious same-user process or a hostile SQLite file. Keep database files and any
@@ -100,6 +102,6 @@ journal private. Do not copy an active database as a replay-protection backup.
 Existing signature/task/time/export limits and original roster differences remain.
 No AWS origin, honest collector, measured capture time, policy freshness, effective
 exposure, completed remediation or global replay protection is established.
-Next: a supported backup/recovery protocol with an independently held anti-rollback
-checkpoint before claiming protection across restored stores.
+Next: couple committed consumption to independent recovery state with writer fencing
+before claiming protection for post-checkpoint tasks across restored stores.
 Prepared with assistant support and ephemeral synthetic keys.
