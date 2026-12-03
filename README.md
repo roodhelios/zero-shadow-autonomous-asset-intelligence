@@ -56,6 +56,12 @@ For state-changing recipient acceptance, run
 verified review with one local task-consumption marker and recovers its receipt
 after reopening. This requires retaining the same trusted SQLite store.
 
+For a closed-store backup and selected-checkpoint restore, run
+`python -m database.ec2_task_recovery demo`. The
+[recovery guide](docs/ec2-task-recovery.md) preserves consumed task identities and
+rejects older bytes against an independently pinned checkpoint. Writers must be
+stopped; post-checkpoint acceptances and global rollback protection remain outside scope.
+
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
 [case-directory quickstart](docs/s3-case-directory.md) combines the eight selected
