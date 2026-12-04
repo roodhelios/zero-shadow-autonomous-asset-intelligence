@@ -132,6 +132,9 @@ rollback/substitution, post-checkpoint changes, corrupt receipts/schema, indepen
 pins before parsing, private paths, source/destination sidecars and publication failure.
 See SQLite's [copy and journal guidance](https://sqlite.org/howtocorrupt.html#_backup_or_restore_while_a_transaction_is_active).
 
-Next: independently retain each committed consumption with writer fencing and
-defined crash recovery before claiming one-time acceptance across arbitrary restores.
+The separate [journal-first workflow](ec2-task-journal.md) now retains consumption
+before updating a working mirror and supports explicit receipt repair after a
+completed-journal process exit. It requires one fixed retained journal for all
+cooperating acceptors. Independent writer fencing, journal rollback protection and
+recovery from lost authoritative state remain unfinished.
 Prepared with assistant support.

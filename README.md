@@ -62,6 +62,13 @@ For a closed-store backup and selected-checkpoint restore, run
 rejects older bytes against an independently pinned checkpoint. Writers must be
 stopped; post-checkpoint acceptances and global rollback protection remain outside scope.
 
+For a separate journal-first acceptance path, run
+`python -m database.ec2_task_journal demo`. The
+[journal and mirror guide](docs/ec2-task-journal.md) retains consumption before
+updating a working store, rejects replay after working-store rollback and repairs
+its missing receipt. The authoritative journal must remain trusted and retained;
+this does not implement writer fencing or protect a rolled-back journal.
+
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
 [case-directory quickstart](docs/s3-case-directory.md) combines the eight selected
