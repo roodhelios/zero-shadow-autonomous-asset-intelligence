@@ -70,5 +70,49 @@ process termination, global exclusivity, newest-policy service, AWS provenance o
 remediation is established. Retain originals and stop old writers before migration.
 Private host-owned SQLite is not an authenticated archive or hostile-file sandbox.
 
-Next: an identity-bound independently retained checkpoint and explicit recovery into
-a new path, with writers stopped and stale-checkpoint limits visible.
+## Retain and recover the enrolled journal
+
+Try the complete temporary native SQLite/signature exercise:
+
+```bash
+python -m database.ec2_enrolled_recovery demo
+```
+
+Expect `enrolled_journal_recovery_exercise_passed`, `exact_bytes_restored: true`,
+`mirror_receipt_recovered: true`, `duplicate_rejected: true` and
+`latest_checkpoint_verified: false`. It removes the original journal, restores its
+exact identity and consumed state from a selected backup, then repairs a stale mirror.
+
+Stop every writer before checkpoint, backup and recovery. Keep the enrollment pin
+independent and select a new checkpoint output outside received data:
+
+```bash
+python -m database.ec2_enrolled_recovery checkpoint \
+  /private/journal/tasks.sqlite /private/journal/enrollment.json \
+  --expected-enrollment-sha256 "$ENROLLMENT_PIN" --output /private/journal/checkpoint.json
+python -m database.ec2_enrolled_recovery backup \
+  /private/journal/tasks.sqlite /private/journal/enrollment.json /private/journal/checkpoint.json \
+  --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
+  --expected-checkpoint-sha256 "$CHECKPOINT_PIN" --output /private/backup/tasks.sqlite
+```
+
+Set `CHECKPOINT_PIN` to the independently retained returned checkpoint digest.
+Retain its exact bytes and backup separately from working state. A version-2
+checkpoint binds enrollment/identity, database digest/size and every stored receipt
+through the existing complete logical-row validator. Historical signatures/current
+policies are not reverified. Its identity and report type cannot be substituted by
+a version-1 store checkpoint.
+
+Use `restore BACKUP ENROLLMENT CHECKPOINT` with the same independent pins and
+`--output NEW_ABSOLUTE_PATH`. Recovery only publishes to a new private path and
+requires exact canonical checkpoint state. It never overwrites a live journal.
+After recovery, independently select the recovered path for all acceptors; fence
+old writers yourself. Use enrolled `sync` for missing mirror receipts. Copies
+retain identity, so recovery does not disable an old copy or stop a stale process.
+
+A valid old checkpoint can omit later consumption. A regression restores an old
+empty backup under its still-valid old pin and shows reacceptance. Only a separately
+selected newer checkpoint rejects that old database. No latest-checkpoint service,
+independent delivery, physical instance identity or global fencing is implemented.
+Next: independently protected checkpoint distribution and an operational writer
+lease/transfer protocol before recovery can establish a unique active recipient.

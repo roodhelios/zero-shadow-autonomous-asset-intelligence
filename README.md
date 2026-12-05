@@ -74,6 +74,10 @@ For a separate role-bound journal format, use
 [enrolled journal guide](docs/ec2-enrolled-journal.md) binds a persisted random ID
 to an independently selected enrollment and rejects legacy version-1 consumers.
 Copies retain that ID; global fencing and rollback protection remain unimplemented.
+Run `python -m database.ec2_enrolled_recovery demo` to restore that journal's exact
+selected identity and consumed state, then recover a stale mirror receipt. The same
+guide documents independent checkpoint selection and why stale checkpoints remain
+insufficient for the latest consumption state.
 
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
