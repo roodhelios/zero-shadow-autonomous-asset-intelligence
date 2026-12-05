@@ -48,14 +48,14 @@ def _closed(database):
     return data
 
 
-def _inspect(data):
+def _inspect(data, *, validator=tasks._validate):
     """Check native schema, SQLite integrity and every stored receipt, without issuer calls."""
     state = hashlib.sha256(DOMAIN); count = 0
     with tempfile.TemporaryDirectory(prefix='task-store-check-') as temporary:
         path = Path(temporary)/'captured.sqlite'; path.write_bytes(data); path.chmod(0o600)
         with closing(sqlite3.connect(path.as_uri()+'?mode=ro', uri=True)) as connection:
             connection.execute('PRAGMA trusted_schema=OFF'); connection.execute('PRAGMA query_only=ON')
-            tasks._validate(connection)
+            validator(connection)
             if connection.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
                 raise ValueError('task store integrity check failed')
             rows = connection.execute('SELECT scope,account,region,audience,task_id,request_sha256,'
