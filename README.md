@@ -78,6 +78,12 @@ Run `python -m database.ec2_enrolled_recovery demo` to restore that journal's ex
 selected identity and consumed state, then recover a stale mirror receipt. The same
 guide documents independent checkpoint selection and why stale checkpoints remain
 insufficient for the latest consumption state.
+For signed delivery and recipient-selected recovery, run
+`python -m database.ec2_checkpoint_handoff demo`. The
+[checkpoint handoff guide](docs/ec2-checkpoint-handoff.md) authenticates an enrolled
+publisher, advances a private recipient head under exact predecessor checks, and
+restores only its selected complete state. Older signed offers reject after a
+successor is accepted. Global freshness and writer fencing remain unfinished.
 
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The

@@ -116,3 +116,9 @@ selected newer checkpoint rejects that old database. No latest-checkpoint servic
 independent delivery, physical instance identity or global fencing is implemented.
 Next: independently protected checkpoint distribution and an operational writer
 lease/transfer protocol before recovery can establish a unique active recipient.
+
+A separate [signed checkpoint handoff](ec2-checkpoint-handoff.md) now supports
+publisher authentication, recipient-local head advances and recovery under that
+accepted head. It does not discover the globally latest checkpoint, protect a
+rolled-back head/pin pair or disable another journal copy. Independent pin delivery
+and an operational writer lease/transfer protocol remain unfinished.
