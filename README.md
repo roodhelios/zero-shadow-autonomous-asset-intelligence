@@ -84,6 +84,10 @@ For signed delivery and recipient-selected recovery, run
 publisher, advances a private recipient head under exact predecessor checks, and
 restores only its selected complete state. Older signed offers reject after a
 successor is accepted. Global freshness and writer fencing remain unfinished.
+To carry that closed backup, checkpoint and signed offer together, run
+`python -m database.ec2_checkpoint_package demo`. The
+[private package guide](docs/ec2-checkpoint-package.md) shows creation, recipient
+acceptance and recovery while keeping enrollment and publisher policy independently selected.
 
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
