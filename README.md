@@ -88,6 +88,11 @@ To carry that closed backup, checkpoint and signed offer together, run
 `python -m database.ec2_checkpoint_package demo`. The
 [private package guide](docs/ec2-checkpoint-package.md) shows creation, recipient
 acceptance and recovery while keeping enrollment and publisher policy independently selected.
+Before changing recipient state, use its `review` and `verify-review` commands to
+retain and reproduce a private verification report from the complete package.
+The [preaccept review steps](docs/ec2-checkpoint-package.md#review-a-package-before-changing-recipient-state)
+show the selected publisher, offer sequence, consumed-task count and exact file
+digests. Review never advances a recipient head or grants acceptance permission.
 
 For a complete S3 case in one retained private directory, first run
 `python -m engine.s3_case_directory demo`. The
