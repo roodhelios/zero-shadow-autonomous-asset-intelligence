@@ -22,6 +22,8 @@ and restores exact bytes. Reaccepting the consumed task rejects. Selected output
   "separate_originals_removed": true,
   "exact_bytes_restored": true,
   "duplicate_task_rejected": true,
+  "preaccept_review_reproduced": true,
+  "review_advanced_recipient_head": false,
   "enrollment_and_policy_included": false,
   "global_writer_fencing": false
 }
@@ -40,6 +42,18 @@ python -m database.ec2_checkpoint_package create "$CLOSED_BACKUP" "$ENROLLMENT" 
   --expected-handoff-sha256 "$HANDOFF_PIN" --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
   --policy "$PUBLISHER_POLICY" --expected-policy-sha256 "$POLICY_PIN" \
   --audience "$AUDIENCE" --at "$REVIEW_AT" --output "$NEW_PACKAGE_DIRECTORY"
+
+# Retain a verified report before deciding whether to advance recipient state.
+python -m database.ec2_checkpoint_package review "$RECEIVED_PACKAGE" "$ENROLLMENT" \
+  --expected-handoff-sha256 "$HANDOFF_PIN" --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
+  --policy "$PUBLISHER_POLICY" --expected-policy-sha256 "$POLICY_PIN" \
+  --audience "$AUDIENCE" --at "$REVIEW_AT" --output "$NEW_PRIVATE_REVIEW"
+# Independently retain the returned report_sha256 as REVIEW_PIN.
+python -m database.ec2_checkpoint_package verify-review "$RECEIVED_PACKAGE" "$ENROLLMENT" \
+  --expected-handoff-sha256 "$HANDOFF_PIN" --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
+  --policy "$PUBLISHER_POLICY" --expected-policy-sha256 "$POLICY_PIN" \
+  --audience "$AUDIENCE" --at "$REVIEW_AT" --report "$NEW_PRIVATE_REVIEW" \
+  --expected-report-sha256 "$REVIEW_PIN"
 
 python -m database.ec2_checkpoint_package accept "$RECEIVED_PACKAGE" "$ENROLLMENT" \
   --expected-handoff-sha256 "$HANDOFF_PIN" --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
@@ -73,6 +87,59 @@ it revalidates the publisher grant and offer at the explicitly selected review
 instant. An expired or revoked offer cannot use this package command under that
 selection. The lower-level recovery interface is unchanged. Do not invent a
 historical review instant to imply current authority.
+
+## Review a package before changing recipient state
+
+`review` authenticates the selected publisher offer before SQLite access, captures
+the supplied database once and reproduces the complete enrolled checkpoint using
+that private snapshot. It writes one new mode-0600 canonical JSON report. No head
+path is accepted, no recipient lock is acquired, and no acceptance or restore occurs.
+The original package, enrollment, policy and any existing recipient head are preserved.
+This fills the earlier gap where the file interface offered acceptance or restore
+without a separately retained verification report. Prepared with Codex assistance.
+
+The report records selected enrollment/policy digests, audience and review instant,
+publisher key ID, signed validity interval, offer sequence and predecessor, consumed
+acceptance count, and exact sizes/digests for all three package files. It includes
+no stored task/review bodies, private seed or raw database contents. It still contains
+private context and identifiers, so keep it outside Git and public logs. Stdout
+returns the report digest, sequence, count and explicit verification limits only.
+
+For the temporary demo, selected review fields are:
+
+```json
+{
+  "status": "checkpoint_package_review_created",
+  "handoff_sequence": 1,
+  "acceptance_count": 1,
+  "package_state_reproduced": true,
+  "active_publisher_reverified": true,
+  "recipient_head_checked": false,
+  "acceptance_authorized": false,
+  "global_freshness_verified": false
+}
+```
+
+`verify-review` checks the independent report byte pin before opening package files,
+then repeats native package verification with the same independently selected trust
+files, audience and review instant. It compares every canonical report byte, rather
+than trusting selected received JSON fields. Changed context, counts, package bytes,
+verification claims, extra/missing fields or noncanonical JSON reject, even if a
+different report pin was supplied. Received report files are bounded to 8 KiB and
+must be private single-link regular files. No received report JSON is interpreted.
+
+This is a reproducible verification report, not a human approval or an acceptance
+capability. It does not check the current head, bootstrap/successor eligibility or
+whether the publisher's offer is globally latest. A signed historical offer can be
+valid at the selected instant and still be stale relative to recipient state.
+`accept` rechecks current package bytes, policy, validity, sequence and predecessor
+under its existing recipient-head rules; it never accepts a review report as authority.
+Stored reviews are not reverified against their original source inputs. Report
+reproduction is point-in-time and does not protect mutable files after verification.
+
+The existing `demo` now reviews and reproduces its complete package after removing
+separate originals, confirms that no recipient head was created, then performs the
+unchanged acceptance, exact recovery and consumed-task rejection walkthrough.
 
 ## Limits and failure recovery
 
