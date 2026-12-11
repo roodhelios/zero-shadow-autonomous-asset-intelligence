@@ -10,7 +10,7 @@ python -m engine inventory
 python -m engine inventory assess --help
 ```
 
-The first command lists six tools and does not open input files. Each tool delegates
+The first command lists seven tools and does not open input files. Each tool delegates
 to its existing parser. Paths and arguments are not interpreted as module names or
 shell commands. Existing `python -m database.MODULE` commands still work.
 
@@ -75,6 +75,19 @@ Expect `assessment_queue_reproduced`. In a real handoff the recipient must obtai
 both pins and the review date through an independently trusted channel. Computing
 pins from untrusted received files does not authenticate those files. See
 [dated queue checks](assessment-queues.md) for the full trust boundary.
+
+To inspect the same verified assessment in a spreadsheet or CSV reader:
+
+```bash
+python -m engine inventory queue-table "$review_dir/assessment.sqlite" \
+  --export examples/osquery-system-info-expanded.json \
+  --expected-database-sha256 "$database_pin" --as-of 2026-11-16 \
+  --output "$review_dir/review.csv"
+```
+
+Expect `assessment_review_table_exported`, one finding row and one unassessed-asset
+row. This reproduces the assessment directly; no saved queue JSON is needed. See
+the [column definitions and display limits](assessment-review-table.md).
 
 All output paths must be new. A changed original, incorrect pin, stale model or
 invalid date fails with exit code 2. The dispatcher preserves that exit code; it

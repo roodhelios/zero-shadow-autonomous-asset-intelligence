@@ -43,6 +43,13 @@ Dates are fixed fixture dates. Reproduction checks consistency under the current
 model. It does not establish live discovery, source truth, accepted ownership or
 completed remediation. A nonzero exit means the exercise did not complete.
 
+The same exercise now exports a temporary review CSV: `table_finding_rows: 1` and
+`table_unassessed_asset_rows: 1`. To retain a sortable table from your own reviewed
+assessment, use `python -m engine inventory queue-table --help` and the
+[table walkthrough](docs/assessment-review-table.md). It preserves finding lineage,
+date-driven priority changes and unresolved routing, with explicit rows for assets
+without supplied findings. The table proposes review work and applies no changes.
+
 ## Choose a local workflow
 
 To authenticate an independently issued EC2 collection task before checking its

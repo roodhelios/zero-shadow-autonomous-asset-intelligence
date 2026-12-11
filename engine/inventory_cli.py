@@ -12,6 +12,7 @@ COMMANDS = {
     "assess": ("database.inventory_assessment_cli", "retain supplied findings and ownership decisions"),
     "verify": ("database.inventory_assessment_verify", "reproduce an assessment against its original export"),
     "queue": ("database.inventory_assessment_queue", "export a pinned assessment's dated work queue"),
+    "queue-table": ("database.inventory_assessment_table", "review dated priorities and unassessed assets in a private CSV"),
     "verify-queue": ("database.inventory_assessment_queue_verify", "reproduce a queue using independent pins and date"),
 }
 

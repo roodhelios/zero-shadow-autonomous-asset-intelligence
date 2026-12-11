@@ -47,5 +47,8 @@ the examples are synthetic.
 
 ## Next step
 
-Add a reviewed database schema for assets, observations, findings, ownership decisions,
-and remediation plans before introducing any Airflow workflow.
+The [retained inventory workflow](inventory-commands.md) now stores and reproduces
+those linked records in SQLite. Its [private review table](assessment-review-table.md)
+shows dated priorities and unresolved routing without sending tickets. Next, define
+an explicit reviewed task-acceptance boundary before treating proposed team routing
+as consent or introducing a deployed scheduler action.

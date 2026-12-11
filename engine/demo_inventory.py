@@ -13,6 +13,7 @@ from database.inventory_assessment_cli import retain_assessment
 from database.inventory_assessment_verify import verify_assessment
 from database.inventory_assessment_queue import build_queues
 from database.inventory_assessment_queue_verify import verify_queues
+from database.inventory_assessment_table import export_table
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -51,6 +52,10 @@ def exercise():
         received = verify_queues(queue_data, assessed, export.read_bytes(),
             expected_report_sha256=hashlib.sha256(queue_data).hexdigest(),
             expected_database_sha256=hashlib.sha256(before).hexdigest(), as_of=date(2026, 11, 15))
+        table = export_table(assessed, export.read_bytes(), root/'review.csv',
+            expected_database_sha256=hashlib.sha256(before).hexdigest(), as_of=date(2026, 11, 15))
+        if table['finding_row_count'] != 1 or table['unassessed_asset_row_count'] != 1:
+            raise ValueError('table lost findings or unassessed inventory')
         try:
             verify_assessment(assessed, export.read_bytes() + b"\n", require_model_binding=True)
         except ValueError:
@@ -64,6 +69,8 @@ def exercise():
             "dated_queue_assigned_items": queued['queue_document']['queues']['assigned_item_count'],
             "dated_queue_changed_items": comparison['changed_item_count'],
             "recipient_queue_status": received['status'],
+            "table_finding_rows": table['finding_row_count'],
+            "table_unassessed_asset_rows": table['unassessed_asset_row_count'],
             "interpretation": "Fixed fixture dates and supplied finding/ownership claims. "
             "Local replay does not establish live discovery, accepted ownership or remediation."}
 

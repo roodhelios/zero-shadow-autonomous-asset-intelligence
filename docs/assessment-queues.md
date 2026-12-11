@@ -103,3 +103,8 @@ No signature or human authorization is added. An attacker controlling the source
 assessment, export and trusted settings together can create a consistent replacement.
 The receiver proves current-model consistency, not source truth, pin freshness,
 accepted ownership or remediation. Keep private inputs outside Git.
+
+For a flattened review surface, use the [private CSV export](assessment-review-table.md).
+It regenerates the dated queue from the selected assessment, preserves finding and
+original-byte lineage, and adds explicit rows for assets without supplied findings.
+It never accepts an unchecked incoming queue JSON or makes the CSV authoritative.
