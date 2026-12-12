@@ -1,6 +1,7 @@
 """Retain and reproduce one complete private S3 case directory without cloud calls."""
 
 import argparse
+from datetime import date
 import os
 from pathlib import Path
 import re
@@ -18,7 +19,7 @@ OUTPUT_LIMITS.update({'selection.json':case.SELECTION_LIMIT,'case.json':case.REP
     'assessment.sqlite':case.ASSESSMENT_LIMIT,'queues.json':case.QUEUE_REPORT_LIMIT})
 
 
-def verify_directory(directory,*,expected_receipt_sha256,scope,queue_as_of):
+def _capture_directory(directory,*,expected_receipt_sha256,scope,queue_as_of):
     directory=Path(directory)
     raw=policy._read_input(directory/'receipt.json',RECEIPT_LIMIT)
     policy._pin(raw,expected_receipt_sha256,RECEIPT_LIMIT);receipt=policy._json(raw)
@@ -34,19 +35,50 @@ def verify_directory(directory,*,expected_receipt_sha256,scope,queue_as_of):
     for name,limit in OUTPUT_LIMITS.items():
         captured[name]=policy._read_input(directory/name,limit)
         policy._pin(captured[name],receipt['file_sha256'][name],limit)
+    return receipt,captured
+
+
+def _reproduce(receipt,captured,snapshot,*,expected_receipt_sha256,scope,queue_as_of):
     originals={name:captured[filename] for name,filename in case.FILES.items()}
     settings=dict(scope=scope,expected_selection_sha256=receipt['file_sha256']['selection.json'],
         expected_assessment_sha256=receipt['file_sha256']['assessment.sqlite'])
-    with tempfile.TemporaryDirectory(prefix='s3-directory-replay-') as temporary:
-        snapshot=Path(temporary)/'assessment.sqlite';snapshot.write_bytes(captured['assessment.sqlite']);snapshot.chmod(0o600)
-        checked=case.verify_case(captured['case.json'],captured['selection.json'],originals,
-            assessment=snapshot,expected_report_sha256=receipt['file_sha256']['case.json'],**settings)
-        queued=case.verify_case_queues(captured['queues.json'],captured['selection.json'],originals,snapshot,
-            expected_report_sha256=receipt['file_sha256']['queues.json'],as_of=queue_as_of,**settings)
+    snapshot.write_bytes(captured['assessment.sqlite']);snapshot.chmod(0o600)
+    checked=case.verify_case(captured['case.json'],captured['selection.json'],originals,
+        assessment=snapshot,expected_report_sha256=receipt['file_sha256']['case.json'],**settings)
+    queued=case.verify_case_queues(captured['queues.json'],captured['selection.json'],originals,snapshot,
+        expected_report_sha256=receipt['file_sha256']['queues.json'],as_of=queue_as_of,**settings)
     return dict(status='s3_case_directory_reproduced',receipt_sha256=expected_receipt_sha256,
         retained_files=len(OUTPUT_LIMITS)+1,all_selected_originals_checked=True,
         assessment_input_verified=checked['assessment_input_verified'],assigned_item_count=queued['assigned_item_count'],
         changed_item_count=queued['changed_item_count'],queue_as_of=queue_as_of,remediation_performed=False)
+
+
+def verify_directory(directory,*,expected_receipt_sha256,scope,queue_as_of):
+    settings=dict(expected_receipt_sha256=expected_receipt_sha256,scope=scope,queue_as_of=queue_as_of)
+    receipt,captured=_capture_directory(directory,**settings)
+    with tempfile.TemporaryDirectory(prefix='s3-directory-replay-') as temporary:
+        return _reproduce(receipt,captured,Path(temporary)/'assessment.sqlite',**settings)
+
+
+def export_table(directory,output,*,expected_receipt_sha256,scope,queue_as_of,as_of):
+    """Reproduce a complete captured case before publishing its dated display table."""
+    from database.inventory_assessment_table import export_table as assessment_table
+    review_date=date.fromisoformat(as_of)
+    if review_date.isoformat()!=as_of or review_date<date.fromisoformat(queue_as_of):
+        raise ValueError('canonical table date on or after retained queue date required')
+    if Path(output).parent.resolve()==Path(directory).resolve():
+        raise ValueError('table output must be outside the closed case directory')
+    settings=dict(expected_receipt_sha256=expected_receipt_sha256,scope=scope,queue_as_of=queue_as_of)
+    receipt,captured=_capture_directory(directory,**settings)
+    with tempfile.TemporaryDirectory(prefix='s3-directory-table-') as temporary:
+        snapshot=Path(temporary)/'assessment.sqlite'
+        checked=_reproduce(receipt,captured,snapshot,**settings)
+        table=assessment_table(snapshot,captured[case.FILES['listing']],output,
+            expected_database_sha256=receipt['file_sha256']['assessment.sqlite'],as_of=review_date)
+    return dict(table,status='s3_case_directory_table_exported',
+        receipt_sha256=expected_receipt_sha256,retained_queue_as_of=queue_as_of,
+        all_selected_originals_checked=checked['all_selected_originals_checked'],
+        assessment_input_verified=checked['assessment_input_verified'],effective_exposure_verified=False)
 
 
 def retain_directory(selection_path,directory_path,output,*,expected_selection_sha256,expected_directory_sha256,
@@ -101,25 +133,32 @@ def exercise():
         for p in inputs.iterdir():p.unlink()
         inputs.rmdir();owners.unlink()
         result=verify_directory(output,expected_receipt_sha256=created['receipt_sha256'],scope='synthetic',queue_as_of='2026-11-30')
+        table=export_table(output,root/'review.csv',expected_receipt_sha256=created['receipt_sha256'],
+            scope='synthetic',queue_as_of='2026-11-30',as_of='2026-12-01')
+        result.update(table_finding_rows=table['finding_row_count'],
+            table_unassessed_asset_rows=table['unassessed_asset_row_count'])
     return dict(result,status='s3_case_directory_exercise_passed',separate_original_paths_removed=True)
 
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     commands=parser.add_subparsers(dest='command',required=True);commands.add_parser('demo')
-    for name in ('retain','verify'):
+    for name in ('retain','verify','table'):
         sub=commands.add_parser(name,allow_abbrev=False)
         sub.add_argument('--scope',choices=('synthetic','owned','authorized'),required=True)
         sub.add_argument('--queue-as-of',required=True)
-        if name=='verify':
+        if name in ('verify','table'):
             sub.add_argument('directory',type=Path);sub.add_argument('--expected-receipt-sha256',required=True)
+            if name=='table':
+                sub.add_argument('--as-of',required=True,help='table date on or after the retained queue date')
+                sub.add_argument('--output',type=Path,required=True,help='new private CSV outside the case directory')
         else:
             sub.add_argument('selection_path',type=Path);sub.add_argument('--directory-path',type=Path,required=True)
             sub.add_argument('--output',type=Path,required=True)
             for field in ('selection','directory'):sub.add_argument('--expected-'+field+'-sha256',required=True)
             sub.add_argument('--as-of',required=True);sub.add_argument('--assessed-at',required=True)
     args=vars(parser.parse_args(argv));command=args.pop('command')
-    try:result=exercise() if command=='demo' else (retain_directory(**args) if command=='retain' else verify_directory(**args))
+    try:result=exercise() if command=='demo' else {'retain':retain_directory,'verify':verify_directory,'table':export_table}[command](**args)
     except (OSError,ValueError,TypeError,KeyError,UnicodeError,RecursionError,OverflowError,sqlite3.DatabaseError):
         print('error: S3 case directory failed; check private inputs, independent pins and explicit dates',file=sys.stderr)
         return 2
