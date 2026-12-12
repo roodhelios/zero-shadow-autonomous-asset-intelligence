@@ -43,6 +43,46 @@ required. Every selected original, complete case, exact native finding input and
 dated queue field reproduces. The receipt pins every artifact; a repinned edited
 queue still fails native reproduction. Existing individual commands remain available.
 
+## Export a sortable case review table
+
+A reviewer can now move from the complete retained case to the existing CSV review
+format without extracting its database or original listing. Prepared with Codex
+assistance. From the same checkout and private parent used above:
+
+```bash
+python -m engine.s3_case_directory table "$review_root/complete-case" \
+  --expected-receipt-sha256 "$RECEIPT_SHA256" --scope synthetic \
+  --queue-as-of 2026-11-30 --as-of 2026-12-01 --output "$review_root/review.csv"
+```
+
+`--queue-as-of` must match the queue retained in the pinned case. `--as-of` selects
+this table's review date, on or after that queue date. Neither changes the saved
+assessment or case. The example exports one `finding` row and one `unassessed_asset`
+row. Stdout reports `s3_case_directory_table_exported`, both row counts, the selected
+receipt digest and the CSV digest. It omits asset/finding IDs, team names and paths.
+The temporary `demo` now reports `table_finding_rows: 1` and
+`table_unassessed_asset_rows: 1` after deleting the separate original paths.
+
+The command checks the independent receipt pin before interpreting its JSON,
+captures and checks all thirteen artifacts, and reproduces the complete case,
+exact assessment input and saved dated queues. It then regenerates the table from
+the same privately captured assessment and listing. Changing a public case path
+after capture cannot substitute data for the table. Repinning an edited queue
+still requires native reproduction; the command never trusts a CSV as evidence.
+
+The output must be a new file outside the closed case directory under a trusted
+private parent. It is mode 0600 and bounded to 32 MiB. Existing files and symlinks
+are preserved; invalid case bytes, pins, dates, sidecars and replay failures return
+exit 2 with a fixed message and no CSV. Do not place the CSV inside the case, which
+would invalidate its exact artifact set. See the [table column and display guide](assessment-review-table.md#read-the-columns)
+for priority, routing, lineage and formula/control escaping. Treat columns as text
+and keep spreadsheet execution disabled. This is a display export, not an approval,
+accepted ownership, evidence of effective exposure or completed remediation.
+
+```bash
+python -m unittest discover -s tests -p 'test_s3_case_table.py'
+```
+
 ## Contents and limits
 
 The fixed 13 files are the eight original JSON inputs, `selection.json`, `case.json`,

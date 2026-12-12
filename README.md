@@ -106,7 +106,12 @@ For a complete S3 case in one retained private directory, first run
 [case-directory quickstart](docs/s3-case-directory.md) combines the eight selected
 originals, complete case, native assessment and dated queues with one receipt.
 It reproduces after the separate original paths and ownership file are removed.
-This is local evidence retention, not cloud discovery or remediation.
+The same demo now exports a sortable CSV with one finding row and one unassessed
+asset row. Use `python -m engine.s3_case_directory table --help` to export directly
+from a complete pinned case, without extracting the assessment or listing yourself.
+The [case table steps](docs/s3-case-directory.md#export-a-sortable-case-review-table)
+keep full-case verification, the retained queue date and the new table date explicit.
+This is local evidence retention and proposed review work, not cloud discovery or remediation.
 
 For a saved S3 bucket listing, run
 `python -m engine discover-s3 examples/s3-list-buckets.json --scope synthetic --account 123456789012`.
