@@ -18,6 +18,8 @@ class InventoryDemoTests(unittest.TestCase):
         self.assertEqual((result["asset_count"], result["finding_count"]), (2, 1))
         self.assertEqual(result["model_status"], "bound_current_model")
         self.assertEqual((result['investigation_findings'], result['investigation_observations']), (1, 1))
+        self.assertEqual(result['lookup_candidates'],1)
+        self.assertFalse(result['lookup_selected_asset'])
         rendered = json.dumps(result)
         for value in ("checkout.example.test", "asset-752", "/tmp/", "11111111"):
             self.assertNotIn(value, rendered)

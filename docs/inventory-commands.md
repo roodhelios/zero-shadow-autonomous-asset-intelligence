@@ -10,7 +10,7 @@ python -m engine inventory
 python -m engine inventory assess --help
 ```
 
-The first command lists seven tools and does not open input files. Each tool delegates
+The first command lists nine tools and does not open input files. Each tool delegates
 to its existing parser. Paths and arguments are not interpreted as module names or
 shell commands. Existing `python -m database.MODULE` commands still work.
 
@@ -47,6 +47,10 @@ hostnames and findings. Keep real outputs outside Git and private. Use `owned` o
 `authorized` only for source data you are permitted to handle, and supply finding
 identities that actually match the chosen inventory. Supplied associations and
 ownership tags are not independently verified by these commands.
+
+To find candidate IDs from a retained hostname without inspecting the full export,
+use the [lookup workflow](asset-lookup.md). It requires an independently selected
+assessment pin and replays the whole assessment before exact string matching.
 
 ## Produce and reproduce a dated queue
 

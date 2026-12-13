@@ -60,6 +60,10 @@ The temporary `python -m engine demo inventory` exercise also creates and checks
 investigation before discarding its private files. Its aggregate output includes
 `investigation_findings: 1` and `investigation_observations: 1`.
 
+If only a retained hostname is known, [candidate lookup](asset-lookup.md) returns
+candidate exact IDs after full assessment replay. Inspect their evidence and still
+pass an explicit `--asset-id` to investigation. Lookup makes no automatic choice.
+
 ## Failure and trust boundaries
 
 - An absent exact selection fails. A retained asset without supplied findings gets
