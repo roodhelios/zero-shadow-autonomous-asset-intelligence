@@ -14,6 +14,7 @@ from database.inventory_assessment_verify import verify_assessment
 from database.inventory_assessment_queue import build_queues
 from database.inventory_assessment_queue_verify import verify_queues
 from database.inventory_assessment_table import export_table
+from database.inventory_investigation import export_investigation
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -56,6 +57,14 @@ def exercise():
             expected_database_sha256=hashlib.sha256(before).hexdigest(), as_of=date(2026, 11, 15))
         if table['finding_row_count'] != 1 or table['unassessed_asset_row_count'] != 1:
             raise ValueError('table lost findings or unassessed inventory')
+        selected_asset = json.loads((EXAMPLES/'inventory-findings.jsonl').read_text())['finding']['asset_id']
+        investigation = export_investigation(assessed, export.read_bytes(), root/'asset.html',
+            expected_database_sha256=hashlib.sha256(before).hexdigest(),
+            asset_id=selected_asset, as_of=date(2026, 11, 15))
+        if investigation['finding_count'] != 1 or investigation['observation_count'] != 1:
+            raise ValueError('investigation lost selected evidence')
+        if assessed.read_bytes() != before:
+            raise ValueError('investigation changed retained evidence')
         try:
             verify_assessment(assessed, export.read_bytes() + b"\n", require_model_binding=True)
         except ValueError:
@@ -71,6 +80,8 @@ def exercise():
             "recipient_queue_status": received['status'],
             "table_finding_rows": table['finding_row_count'],
             "table_unassessed_asset_rows": table['unassessed_asset_row_count'],
+            "investigation_findings": investigation['finding_count'],
+            "investigation_observations": investigation['observation_count'],
             "interpretation": "Fixed fixture dates and supplied finding/ownership claims. "
             "Local replay does not establish live discovery, accepted ownership or remediation."}
 
