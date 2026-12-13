@@ -15,6 +15,7 @@ from database.inventory_assessment_queue import build_queues
 from database.inventory_assessment_queue_verify import verify_queues
 from database.inventory_assessment_table import export_table
 from database.inventory_investigation import export_investigation
+from database.inventory_lookup import export_candidates
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -58,6 +59,11 @@ def exercise():
         if table['finding_row_count'] != 1 or table['unassessed_asset_row_count'] != 1:
             raise ValueError('table lost findings or unassessed inventory')
         selected_asset = json.loads((EXAMPLES/'inventory-findings.jsonl').read_text())['finding']['asset_id']
+        lookup = export_candidates(assessed,export.read_bytes(),root/'candidates.json',
+            expected_database_sha256=hashlib.sha256(before).hexdigest(),hostname='checkout.example.test')
+        candidates=json.loads((root/'candidates.json').read_text())
+        if lookup['candidate_count'] != 1 or candidates['candidates'][0]['asset_id'] != selected_asset or lookup['asset_selected']:
+            raise ValueError('candidate lookup changed the explicit fixture selection')
         investigation = export_investigation(assessed, export.read_bytes(), root/'asset.html',
             expected_database_sha256=hashlib.sha256(before).hexdigest(),
             asset_id=selected_asset, as_of=date(2026, 11, 15))
@@ -82,6 +88,8 @@ def exercise():
             "table_unassessed_asset_rows": table['unassessed_asset_row_count'],
             "investigation_findings": investigation['finding_count'],
             "investigation_observations": investigation['observation_count'],
+            "lookup_candidates": lookup['candidate_count'],
+            "lookup_selected_asset": lookup['asset_selected'],
             "interpretation": "Fixed fixture dates and supplied finding/ownership claims. "
             "Local replay does not establish live discovery, accepted ownership or remediation."}
 
