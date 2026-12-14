@@ -53,6 +53,7 @@ the exercise did not complete.
 python -m engine inventory
 python -m engine inventory investigate --help
 python -m engine inventory lookup --help
+python -m engine inventory identity-review demo
 python -m engine list
 ```
 
@@ -67,6 +68,9 @@ No scripts, server or remote resources are needed to read the page.
 If you only know a retained hostname, use [candidate lookup](docs/asset-lookup.md)
 to find exact IDs after full assessment replay. It preserves all retained matches,
 makes no automatic choice and does not change investigation's exact-ID requirement.
+For osquery, the [identity review](docs/identity-review.md) links supplied FQDN and
+UUID claims to original export rows, including multiple claims retained in one
+asset. It provides a fixed offline demo and leaves correlation unchanged.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
