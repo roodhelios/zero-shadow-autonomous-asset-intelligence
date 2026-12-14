@@ -1,0 +1,6 @@
+[
+  {"hostname": "checkout.example.test", "uuid": "11111111-2222-4333-8444-555555555555"},
+  {"hostname": "SHARED.example.test.", "uuid": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"},
+  {"hostname": "shared.example.test", "uuid": "11111111-2222-4333-8444-666666666666"},
+  {"hostname": "worker", "uuid": "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee"}
+]
