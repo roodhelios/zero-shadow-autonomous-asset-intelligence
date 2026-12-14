@@ -15,6 +15,7 @@ COMMANDS = {
     "queue-table": ("database.inventory_assessment_table", "review dated priorities and unassessed assets in a private CSV"),
     "investigate": ("database.inventory_investigation", "trace one asset's observations, findings and dated work in private HTML"),
     "lookup": ("database.inventory_lookup", "find candidate exact IDs from a retained hostname without choosing an asset"),
+    "identity-responses": ("database.inventory_identity_responses", "retain supplied hypotheses against exact original-row identity groups"),
     "identity-review": ("database.inventory_identity_review", "review original-row-linked osquery FQDN and UUID claims without changing assets"),
     "verify-queue": ("database.inventory_assessment_queue_verify", "reproduce a queue using independent pins and date"),
 }

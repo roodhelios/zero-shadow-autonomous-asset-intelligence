@@ -71,6 +71,9 @@ makes no automatic choice and does not change investigation's exact-ID requireme
 For osquery, the [identity review](docs/identity-review.md) links supplied FQDN and
 UUID claims to original export rows, including multiple claims retained in one
 asset. It provides a fixed offline demo and leaves correlation unchanged.
+Use [identity responses](docs/identity-responses.md) to retain a supplied hypothesis
+against complete original-row groups. Omitted groups stay awaiting response and
+no hypothesis resolves identity or changes retained assets.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.

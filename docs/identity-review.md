@@ -84,3 +84,7 @@ findings, accept ownership, change risk scores or perform remediation. Use the
 [exact-ID investigation page](asset-investigation.md) to inspect retained evidence
 and reconcile claims with an authorized source before changing a future model.
 This reader leaves both existing osquery and S3 assessment contracts unchanged.
+
+To retain an explicit supplied response to these exact groups, use the
+[response workflow](identity-responses.md). It preserves every original claim and
+keeps omitted groups awaiting response without changing correlation.

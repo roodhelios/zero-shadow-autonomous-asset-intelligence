@@ -10,7 +10,7 @@ python -m engine inventory
 python -m engine inventory assess --help
 ```
 
-The first command lists ten tools and does not open input files. Each tool delegates
+The first command lists eleven tools and does not open input files. Each tool delegates
 to its existing parser. Paths and arguments are not interpreted as module names or
 shell commands. Existing `python -m database.MODULE` commands still work.
 
@@ -103,3 +103,6 @@ temporary directory when finished, after retaining any evidence you need private
 Review original-row-linked osquery FQDN and UUID claims with the
 [identity review](identity-review.md). Its read-only diagnostic preserves existing
 asset IDs and explicitly leaves short hostnames unclassified.
+
+The [identity response workflow](identity-responses.md) retains supplied hypotheses
+against complete original-row groups after full replay, without changing identity.
