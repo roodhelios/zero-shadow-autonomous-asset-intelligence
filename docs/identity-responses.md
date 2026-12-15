@@ -94,3 +94,6 @@ assessment model contracts remain unchanged; this diagnostic supports osquery on
 
 Next: independently enroll a reviewer key and bind authorized responses to exact
 review revisions before making any stronger attribution claim.
+
+For scoped key attribution, use the separate [enrolled response workflow](enrolled-identity-responses.md).
+The unsigned response format and its unresolved identity states remain unchanged.
