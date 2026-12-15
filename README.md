@@ -74,6 +74,11 @@ asset. It provides a fixed offline demo and leaves correlation unchanged.
 Use [identity responses](docs/identity-responses.md) to retain a supplied hypothesis
 against complete original-row groups. Omitted groups stay awaiting response and
 no hypothesis resolves identity or changes retained assets.
+For optional Ed25519 key attribution, try
+`python -m engine inventory enrolled-responses demo` after installing
+`requirements-review.txt`. The [enrolled response guide](docs/enrolled-identity-responses.md)
+shows a separately pinned reviewer policy for an exact assessment/export/review
+revision. It verifies the selected key, not a human or physical host.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
