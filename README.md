@@ -88,6 +88,11 @@ If retained store copies disagree, run `python -m engine inventory response-hist
 The [history comparison guide](docs/accepted-response-history-comparison.md) shows
 every revision, common ancestry and divergent tails under two independent head pins.
 It selects no winner and changes neither store.
+To retain a proposed recovery choice and rationale, use
+`python -m engine inventory recovery-proposal demo`. The
+[recovery proposal guide](docs/accepted-response-recovery-proposal.md) binds both
+complete histories and preserves both tails. Recipient replay checks the exact
+proposal; it does not authenticate an operator or authorize store replacement.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.

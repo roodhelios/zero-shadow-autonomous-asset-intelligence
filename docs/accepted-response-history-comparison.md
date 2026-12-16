@@ -90,5 +90,6 @@ This unsigned report explains the two selected local histories only. It is not a
 independent authority, globally fresh checkpoint or received-report verification
 protocol. A database owner can rewrite history and compute another head. Trust the
 independent head records and filesystem. No recovery write, automatic selection or
-merge exists. Next: define an explicit operator decision record and review process
-before implementing any store replacement or recovery action.
+merge exists. Use the separate [recovery proposal workflow](accepted-response-recovery-proposal.md)
+to retain and reproduce an explicit supplied choice and rationale beside this exact
+comparison. It preserves both histories and does not authorize a recovery write.
