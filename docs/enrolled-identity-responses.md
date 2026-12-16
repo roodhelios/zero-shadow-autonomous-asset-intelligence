@@ -121,6 +121,7 @@ original row references and notes. Treat it as sensitive. Its nested report pres
 `reviewer_identity_verified: false`; the outer `enrolled_key_verified: true` adds only
 scoped key attribution. Neither layer corroborates source truth, accepts ownership,
 resolves identity, changes risk/correlation or authorizes remediation. Responses can
-be replayed during validity. No latest-revision guarantee or one-use acceptance store
-is implemented. Next: separately retain accepted response revisions without confusing
-key attribution with a host-identity conclusion. Prepared with assistant support.
+be replayed during validity. No globally latest-revision guarantee is established. For recipient-local accepted
+revision state, use the separate [acceptance workflow](accepted-identity-responses.md).
+It does not turn key attribution into a host-identity conclusion. Prepared with
+assistant support.
