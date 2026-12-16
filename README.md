@@ -84,6 +84,10 @@ To retain the recipient's accepted revision, run
 [acceptance guide](docs/accepted-identity-responses.md) covers a private SQLite history,
 independent predecessor selection and recovery using a separately retained head pin.
 Acceptance leaves correlation and identity conclusions unchanged.
+If retained store copies disagree, run `python -m engine inventory response-history demo`.
+The [history comparison guide](docs/accepted-response-history-comparison.md) shows
+every revision, common ancestry and divergent tails under two independent head pins.
+It selects no winner and changes neither store.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
