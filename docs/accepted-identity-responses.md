@@ -107,6 +107,6 @@ rewrite it and compute another head. A separately trusted head detects divergenc
 relative to that head, including an older copy, but cannot prove globally latest
 state. Copying, deleting or restoring stores can create forks. Filesystem and parent
 path trust remain prerequisites. There is no global revision registry, human identity
-verification, source truth, automatic correlation or remediation. Next: design an
-explicit review of two competing accepted histories before attempting any recovery
-or selection automation.
+verification, source truth, automatic correlation or remediation. To inspect competing
+copies without choosing a winner, use the [history comparison workflow](accepted-response-history-comparison.md).
+Recovery and selection automation remain unimplemented.
