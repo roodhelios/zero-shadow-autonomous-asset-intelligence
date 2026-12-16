@@ -79,6 +79,11 @@ For optional Ed25519 key attribution, try
 `requirements-review.txt`. The [enrolled response guide](docs/enrolled-identity-responses.md)
 shows a separately pinned reviewer policy for an exact assessment/export/review
 revision. It verifies the selected key, not a human or physical host.
+To retain the recipient's accepted revision, run
+`python -m engine inventory accepted-responses demo`. The
+[acceptance guide](docs/accepted-identity-responses.md) covers a private SQLite history,
+independent predecessor selection and recovery using a separately retained head pin.
+Acceptance leaves correlation and identity conclusions unchanged.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
