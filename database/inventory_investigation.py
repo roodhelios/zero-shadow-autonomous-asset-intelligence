@@ -26,8 +26,9 @@ def _display(value):
                              ensure_ascii=True, allow_nan=False), quote=True)
 
 
-def _record(title, value):
-    return '<details><summary>' + title + '</summary><pre>' + _display(value) + '</pre></details>'
+def _record(title, value, *, expanded=False):
+    return ('<details open>' if expanded else '<details>') + (
+        '<summary>' + title + '</summary><pre>' + _display(value) + '</pre></details>')
 
 
 def _facts(values):
@@ -35,7 +36,7 @@ def _facts(values):
                            for label, value in values) + '</dl>'
 
 
-def _render(snapshot, dated, *, export_sha256, observation_id=None):
+def _render(snapshot, dated, *, export_sha256, observation_id=None, focus_finding_id=None):
     queue = dated['queue_document']
     asset_id = snapshot['asset']['asset_id']
     items = [item for team in queue['queues']['queues'] for item in team['items']]
@@ -46,6 +47,8 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None):
     plans = {item['finding_id']: item for item in snapshot['remediation_plans']}
     if {item['finding_id'] for item in selected} != set(findings) or set(plans) != set(findings):
         raise ValueError('selected finding lineage differs from dated queue')
+    if focus_finding_id is not None and focus_finding_id not in findings:
+        raise ValueError('exact finding not found under selected asset')
     changes = {item['finding_id']: item for item in queue['priority_comparison']['changes']}
     parts = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
@@ -90,12 +93,17 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None):
         else:
             parts.append(_record(title, observation))
     parts.append('<h2>Findings and dated review work</h2>')
+    if focus_finding_id is not None:
+        parts.append('<p><a href="#focused-finding">Jump to the selected finding</a></p>')
     if not selected:
         parts.append('<p>No supplied findings for this asset. It is unassessed, '
                      'not evidence that the asset is clean, assigned or remediated.</p>')
     for number, item in enumerate(selected, 1):
         finding_id = item['finding_id']
-        parts.extend(['<section><h2>Finding ' + str(number) + '</h2>',
+        focused = finding_id == focus_finding_id
+        section = '<section id="focused-finding">' if focused else '<section>'
+        title = 'Finding ' + str(number) + (' (selected)' if focused else '')
+        parts.extend([section + '<h2>' + title + '</h2>',
             _facts([('Finding ID', finding_id), ('Supplied description', findings[finding_id]['description']),
                     ('Review priority', item['priority']), ('Technical risk score', item['risk_assessment']['score']),
                     ('Technical risk band', item['risk_assessment']['band']), ('Due date', item['due_date']),
@@ -103,7 +111,7 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None):
                     ('Routing status', item['ownership_resolution']['status']),
                     ('Proposed team', item['ownership_resolution']['team_id']),
                     ('Proposed actions', item['actions'])]),
-            _record('Retained finding and supplied evidence', findings[finding_id]),
+            _record('Retained finding and supplied evidence', findings[finding_id], expanded=focused),
             _record('Retained plan at the assessment date', plans[finding_id]),
             _record('Proposed work at the selected review date', item),
             _record('Date comparison', changes.get(finding_id, dict(
@@ -122,15 +130,19 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None):
 
 
 def export_investigation(database, export_data, output, *, expected_database_sha256, asset_id, as_of,
-                         observation_id=None):
+                         observation_id=None, finding_id=None):
     """Publish one self-contained display after exact-pin and complete model replay."""
     if type(expected_database_sha256) is not str or not re.fullmatch('[0-9a-f]{64}', expected_database_sha256):
         raise ValueError('independent lowercase database SHA-256 required')
     if type(asset_id) is not str or not asset_id or len(asset_id) > 256:
         raise ValueError('exact retained asset ID required')
+    if observation_id is not None and finding_id is not None:
+        raise ValueError('choose only one evidence focus')
     if observation_id is not None and (type(observation_id) is not str
                                        or not observation_id or len(observation_id) > 256):
         raise ValueError('exact retained observation ID required')
+    if finding_id is not None and (type(finding_id) is not str or not finding_id):
+        raise ValueError('exact retained finding ID required')
     if type(as_of) is not date:
         raise ValueError('explicit review date required')
     with tempfile.TemporaryDirectory(prefix='asset-investigation-') as directory:
@@ -150,7 +162,8 @@ def export_investigation(database, export_data, output, *, expected_database_sha
         ) != 1:
             raise ValueError('exact observation not found under selected asset')
         rendered, finding_count = _render(matches[0], dated,
-            export_sha256=hashlib.sha256(export_data).hexdigest(), observation_id=observation_id)
+            export_sha256=hashlib.sha256(export_data).hexdigest(), observation_id=observation_id,
+            focus_finding_id=finding_id)
     _publish(Path(output), rendered)
     return dict(status='asset_investigation_exported', as_of=as_of.isoformat(),
         finding_count=finding_count, observation_count=len(matches[0]['observations']),
@@ -164,15 +177,19 @@ def main(argv=None):
     parser.add_argument('--export', required=True, type=Path, help='original saved osquery or S3 export')
     parser.add_argument('--expected-database-sha256', required=True)
     parser.add_argument('--asset-id', required=True, help='exact retained ID, never a hostname guess')
-    parser.add_argument('--observation-id',
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument('--observation-id',
                         help='open one exact observation under the selected asset and keep the others')
+    focus.add_argument('--finding-id',
+                       help='open one exact finding under the selected asset and keep the others')
     parser.add_argument('--as-of', required=True)
     parser.add_argument('--output', required=True, type=Path, help='new private self-contained HTML file')
     args = parser.parse_args(argv)
     try:
         result = export_investigation(args.database, _read(args.export), args.output,
             expected_database_sha256=args.expected_database_sha256, asset_id=args.asset_id,
-            as_of=date.fromisoformat(args.as_of), observation_id=args.observation_id)
+            as_of=date.fromisoformat(args.as_of), observation_id=args.observation_id,
+            finding_id=args.finding_id)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError,
             UnicodeError, RecursionError, OverflowError):
         print('error: asset investigation was not exported; check closed evidence, pin, selection, date and new output',
