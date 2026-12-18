@@ -35,7 +35,7 @@ def _facts(values):
                            for label, value in values) + '</dl>'
 
 
-def _render(snapshot, dated, *, export_sha256):
+def _render(snapshot, dated, *, export_sha256, observation_id=None):
     queue = dated['queue_document']
     asset_id = snapshot['asset']['asset_id']
     items = [item for team in queue['queues']['queues'] for item in team['items']]
@@ -80,8 +80,15 @@ def _render(snapshot, dated, *, export_sha256):
         '<h2>Source observations</h2>',
         '<p>These imported fields and source row identifiers describe supplied observations. '
         'They do not prove that a finding applies to the asset.</p>']
+    if observation_id is not None:
+        parts.append('<p><a href="#focused-observation">Jump to the selected observation</a></p>')
     for number, observation in enumerate(snapshot['observations'], 1):
-        parts.append(_record('Observation ' + str(number), observation))
+        title = 'Observation ' + str(number)
+        if observation_id is not None and observation['observation_id'] == observation_id:
+            parts.append('<details id="focused-observation" open><summary>' + title
+                         + ' (selected)</summary><pre>' + _display(observation) + '</pre></details>')
+        else:
+            parts.append(_record(title, observation))
     parts.append('<h2>Findings and dated review work</h2>')
     if not selected:
         parts.append('<p>No supplied findings for this asset. It is unassessed, '
@@ -114,12 +121,16 @@ def _render(snapshot, dated, *, export_sha256):
     return rendered, len(selected)
 
 
-def export_investigation(database, export_data, output, *, expected_database_sha256, asset_id, as_of):
+def export_investigation(database, export_data, output, *, expected_database_sha256, asset_id, as_of,
+                         observation_id=None):
     """Publish one self-contained display after exact-pin and complete model replay."""
     if type(expected_database_sha256) is not str or not re.fullmatch('[0-9a-f]{64}', expected_database_sha256):
         raise ValueError('independent lowercase database SHA-256 required')
     if type(asset_id) is not str or not asset_id or len(asset_id) > 256:
         raise ValueError('exact retained asset ID required')
+    if observation_id is not None and (type(observation_id) is not str
+                                       or not observation_id or len(observation_id) > 256):
+        raise ValueError('exact retained observation ID required')
     if type(as_of) is not date:
         raise ValueError('explicit review date required')
     with tempfile.TemporaryDirectory(prefix='asset-investigation-') as directory:
@@ -133,8 +144,13 @@ def export_investigation(database, export_data, output, *, expected_database_sha
         matches = [item for item in inventory['assets'] if item['asset']['asset_id'] == asset_id]
         if len(matches) != 1:
             raise ValueError('exact asset selection not found')
+        observations = matches[0]['observations']
+        if observation_id is not None and sum(
+            observation['observation_id'] == observation_id for observation in observations
+        ) != 1:
+            raise ValueError('exact observation not found under selected asset')
         rendered, finding_count = _render(matches[0], dated,
-            export_sha256=hashlib.sha256(export_data).hexdigest())
+            export_sha256=hashlib.sha256(export_data).hexdigest(), observation_id=observation_id)
     _publish(Path(output), rendered)
     return dict(status='asset_investigation_exported', as_of=as_of.isoformat(),
         finding_count=finding_count, observation_count=len(matches[0]['observations']),
@@ -148,13 +164,15 @@ def main(argv=None):
     parser.add_argument('--export', required=True, type=Path, help='original saved osquery or S3 export')
     parser.add_argument('--expected-database-sha256', required=True)
     parser.add_argument('--asset-id', required=True, help='exact retained ID, never a hostname guess')
+    parser.add_argument('--observation-id',
+                        help='open one exact observation under the selected asset and keep the others')
     parser.add_argument('--as-of', required=True)
     parser.add_argument('--output', required=True, type=Path, help='new private self-contained HTML file')
     args = parser.parse_args(argv)
     try:
         result = export_investigation(args.database, _read(args.export), args.output,
             expected_database_sha256=args.expected_database_sha256, asset_id=args.asset_id,
-            as_of=date.fromisoformat(args.as_of))
+            as_of=date.fromisoformat(args.as_of), observation_id=args.observation_id)
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError,
             UnicodeError, RecursionError, OverflowError):
         print('error: asset investigation was not exported; check closed evidence, pin, selection, date and new output',

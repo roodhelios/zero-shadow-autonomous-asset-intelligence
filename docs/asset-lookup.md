@@ -59,7 +59,10 @@ Expect one candidate and `asset_selected: false`. The private JSON also includes
 when several observations were correlated into one asset. It does not include
 observation payloads. The two selectors match exact retained strings, with no
 fallback to hostnames or cross-source lookup. Use either `--hostname` or the
-complete source/record pair. Keep the source and record IDs out of shared logs.
+complete source/record pair. Once you choose a candidate, pass its `asset_id` as
+`--asset-id` and one matched observation ID as `--observation-id` in the
+[investigation command](asset-investigation.md). Keep the source and record IDs
+out of shared logs.
 
 ## Interpret matches honestly
 
