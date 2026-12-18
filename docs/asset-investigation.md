@@ -37,7 +37,7 @@ python -m engine inventory investigate "$review_dir/assessed.sqlite" \
 Expect `asset_investigation_exported`, `finding_count: 1`, `observation_count: 1`
 and `unassessed: false`. The command prints counts and an output digest, not asset
 identifiers, source payloads or private paths. Open the local `checkout.html` in a
-browser yourself. No web server, scripts, external styles, remote images or links
+browser yourself. No web server, scripts, external styles, remote images or outbound links
 are included. Expand the evidence sections to inspect the exact retained records.
 
 The page shows the selected identity, its osquery source row, the supplied
@@ -63,6 +63,13 @@ investigation before discarding its private files. Its aggregate output includes
 If only a retained hostname is known, [candidate lookup](asset-lookup.md) returns
 candidate exact IDs after full assessment replay. Inspect their evidence and still
 pass an explicit `--asset-id` to investigation. Lookup makes no automatic choice.
+For a source-record match, copy the chosen candidate's `asset_id` and one of its
+`matched_observation_ids`. Add `--observation-id "$observation_id"` to the command
+above, use the chosen asset ID and write to a new file. The selected observation
+opens by default and the Source observations section links directly to it. The
+other observations, findings and dated plans remain in the same report. Passing
+a raw source-record ID or an observation from a different asset fails before
+publishing a page. The stdout summary still contains only aggregate metadata.
 
 ## Failure and trust boundaries
 

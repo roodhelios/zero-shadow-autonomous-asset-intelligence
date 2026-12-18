@@ -103,6 +103,42 @@ class LookupTests(unittest.TestCase):
         self.assertNotEqual(a['matched_observation_ids'], b['matched_observation_ids'])
         self.assertTrue(all(not r['asset_selected'] for r in results))
 
+    def test_source_record_focus_opens_only_its_observation_and_preserves_context(self):
+        database, original, pin = self.duplicate_inventory('duplicate.example.test')
+        selected = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        sibling = '11111111-2222-4333-8444-666666666666'
+        other = '11111111-2222-4333-8444-555555555555'
+        def candidate(record_id):
+            return lookup.lookup_candidates(database, original.read_bytes(),
+                expected_database_sha256=pin, source='osquery-system-info',
+                source_record_id=record_id)['candidates'][0]
+        match = candidate(selected)
+        focus = match['matched_observation_ids'][0]
+        page = self.root/'focused.html'
+        args = [sys.executable, '-S', '-m', 'engine', 'inventory', 'investigate', str(database),
+            '--export', str(original), '--expected-database-sha256', pin,
+            '--asset-id', match['asset_id'], '--as-of', '2026-11-15',
+            '--output', str(page), '--observation-id']
+        for wrong in (candidate(other)['matched_observation_ids'][0], selected):
+            result = subprocess.run(args + [wrong], cwd=fixtures.ROOT, capture_output=True, text=True, timeout=30)
+            self.assertEqual((result.returncode, result.stdout), (2, ''))
+            self.assertNotIn(wrong, result.stderr)
+            self.assertFalse(page.exists())
+        result = subprocess.run(args + [focus], cwd=fixtures.ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual((result.returncode, result.stderr), (0, ''))
+        self.assertEqual(json.loads(result.stdout)['observation_count'], 2)
+        self.assertNotIn(focus, result.stdout)
+        html = page.read_text()
+        self.assertIn('href="#focused-observation"', html)
+        self.assertEqual(html.count(' open>'), 1)
+        focused = html.split('<details id="focused-observation" open>', 1)[1].split('</details>', 1)[0]
+        self.assertIn(selected, focused)
+        self.assertNotIn(sibling, focused)
+        self.assertIn(sibling, html)
+        self.assertNotIn(other, html)
+        self.assertIn('No supplied findings', html)
+        self.assertEqual(hashlib.sha256(database.read_bytes()).hexdigest(), pin)
+
     def test_source_and_record_required_and_exclusive_with_hostname(self):
         cases = [dict(source='osquery-system-info'), dict(source_record_id='record'),
                  dict(source='source', source_record_id='record', hostname='label'),

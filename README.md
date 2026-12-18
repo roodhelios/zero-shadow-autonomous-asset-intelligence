@@ -68,6 +68,8 @@ No scripts, server or remote resources are needed to read the page.
 If you only know a retained hostname or source record, use [candidate lookup](docs/asset-lookup.md)
 to find exact IDs after full assessment replay. It preserves all retained matches,
 makes no automatic choice and does not change investigation's exact-ID requirement.
+After selecting a candidate, pass one of its matched observation IDs to investigation
+to open that evidence first while keeping the rest of the asset's records in view.
 For osquery, the [identity review](docs/identity-review.md) links supplied FQDN and
 UUID claims to original export rows, including multiple claims retained in one
 asset. It provides a fixed offline demo and leaves correlation unchanged.
