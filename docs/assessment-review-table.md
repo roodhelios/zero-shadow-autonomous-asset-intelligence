@@ -84,6 +84,11 @@ an authenticated statement. Import columns as text and keep spreadsheet executio
 disabled; spreadsheet applications do not all interpret CSV identically. Use the
 retained assessment/JSON for exact original identities and machine decisions.
 
+To inspect a selected row's evidence, follow [asset investigation](asset-investigation.md)
+with its exact retained `asset_id` and `finding_id` and the same review date.
+If the CSV cell uses a display escape, get the exact ID from the retained
+inventory JSON rather than passing the escaped cell.
+
 ## Boundaries and validation
 
 Output is bounded to 32 MiB of UTF-8 including header, with byte accounting before

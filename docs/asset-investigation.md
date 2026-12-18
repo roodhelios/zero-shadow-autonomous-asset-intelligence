@@ -71,6 +71,15 @@ other observations, findings and dated plans remain in the same report. Passing
 a raw source-record ID or an observation from a different asset fails before
 publishing a page. The stdout summary still contains only aggregate metadata.
 
+To follow a finding from the [dated review table](assessment-review-table.md),
+use its retained asset and finding IDs, with the same review date, original and
+trusted assessment pin. For the synthetic checkout example, add
+`--finding-id synthetic-checkout-review` and choose a new output name. The
+page links to that finding and opens its supplied evidence, while retaining the
+other findings, original observations and dated work. A finding belonging to a
+different asset is refused. Choose one focus per report: `--finding-id` or
+`--observation-id`. Neither focus changes priorities or makes a decision.
+
 ## Failure and trust boundaries
 
 - An absent exact selection fails. A retained asset without supplied findings gets

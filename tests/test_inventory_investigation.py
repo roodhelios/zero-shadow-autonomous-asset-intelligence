@@ -1,6 +1,7 @@
 """Native retained evidence reaches a selected, inert offline investigation page."""
 
 from contextlib import redirect_stderr, redirect_stdout
+import csv
 from datetime import date, datetime, timezone
 import hashlib
 from html.parser import HTMLParser
@@ -16,6 +17,7 @@ from unittest.mock import patch
 
 from database import inventory_investigation as investigation
 from database.inventory_assessment_cli import retain_assessment
+from database.inventory_assessment_table import export_table
 from database.inventory_cli import store_export
 from database.inventory_export_cli import export_inventory
 from engine.__main__ import main as engine_main
@@ -129,6 +131,42 @@ class InvestigationTests(unittest.TestCase):
         self.assertIn('"status": "unmatched"', text)
         self.assertIn('"status": "ambiguous"', text)
         self.assertIn('"candidate_team_ids"', text)
+
+    def test_dated_table_finding_opens_exact_evidence_and_keeps_other_findings(self):
+        record = json.loads((fixtures.EXAMPLES/'inventory-findings.jsonl').read_text())
+        second = json.loads(json.dumps(record))
+        second['finding'].update(finding_id='synthetic-secondary-finding', description='Secondary fixture')
+        self.retain([record, second])
+        table_path = self.root/'review.csv'
+        export_table(self.database, self.original.read_bytes(), table_path,
+            expected_database_sha256=self.pin, as_of=date(2026, 11, 15))
+        rows = list(csv.DictReader(io.StringIO(table_path.read_text())))
+        selected = next(row for row in rows if row['finding_id'] == 'synthetic-secondary-finding')
+        other_asset = next(row for row in rows if row['row_kind'] == 'unassessed_asset')
+        with self.assertRaisesRegex(ValueError, 'finding not found'):
+            self.export(finding_id=selected['finding_id'], asset_id=other_asset['asset_id'])
+        with self.assertRaisesRegex(ValueError, 'only one'):
+            self.export(finding_id=selected['finding_id'], observation_id='another-focus')
+        self.assertFalse(self.output.exists())
+        args = ['inventory', 'investigate', str(self.database), '--export', str(self.original),
+            '--expected-database-sha256', self.pin, '--asset-id', selected['asset_id'],
+            '--finding-id', selected['finding_id'], '--as-of', selected['review_as_of'],
+            '--output', str(self.output)]
+        with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(engine_main(args), 0)
+        self.assertEqual(errors.getvalue(), '')
+        self.assertNotIn(selected['finding_id'], output.getvalue())
+        self.assertEqual(json.loads(output.getvalue())['finding_count'], 2)
+        html = self.output.read_text()
+        focus, remainder = html.split('<section id="focused-finding">', 1)[1].split('</section>', 1)
+        self.assertIn('href="#focused-finding"', html)
+        self.assertIn('<details open><summary>Retained finding', focus)
+        self.assertIn('Secondary fixture', focus)
+        self.assertIn('synthetic-checkout-review', html)
+        self.assertNotIn('synthetic-checkout-review', focus)
+        self.assertNotIn('<details open>', remainder)
+        self.assertIn('Source observations', html)
+        self.assertEqual(self.database.read_bytes(), self.before)
 
     def test_changed_original_and_changed_decisions_reject_even_with_repin(self):
         with self.assertRaises(ValueError):
