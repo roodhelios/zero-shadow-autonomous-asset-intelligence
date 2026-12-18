@@ -1,4 +1,4 @@
-"""Find candidate retained IDs by an exact hostname after complete assessment replay."""
+"""Find candidate retained IDs by hostname or exact source record after complete assessment replay."""
 
 import argparse
 import hashlib
@@ -17,10 +17,23 @@ MAX_CANDIDATES = 1000
 MAX_REPORT_BYTES = 1024 * 1024
 
 
-def lookup_candidates(database, export_data, *, expected_database_sha256, hostname):
-    """Return all literal hostname matches, without selecting or merging an asset."""
-    if type(hostname) is not str or not 1 <= len(hostname) <= 253 or hostname != hostname.strip() or not hostname.isprintable():
-        raise ValueError('exact bounded printable retained hostname required')
+def _label(value, limit):
+    return (type(value) is str and 1 <= len(value) <= limit
+            and value == value.strip() and value.isprintable())
+
+
+def lookup_candidates(database, export_data, *, expected_database_sha256, hostname=None,
+                      source=None, source_record_id=None):
+    """Return literal matches without selecting or merging an asset."""
+    if hostname is not None:
+        if not _label(hostname, 253) or source is not None or source_record_id is not None:
+            raise ValueError('select an exact hostname or a source and record ID')
+        query = dict(field='primary_hostname', comparison='exact_retained_string', value=hostname)
+    else:
+        if not _label(source, 128) or not _label(source_record_id, 512):
+            raise ValueError('exact source and source record ID required')
+        query = dict(field='source_record_id', comparison='exact_retained_pair',
+                     source=source, value=source_record_id)
     if type(expected_database_sha256) is not str or not re.fullmatch('[0-9a-f]{64}', expected_database_sha256):
         raise ValueError('independently retained lowercase database pin required')
     with tempfile.TemporaryDirectory(prefix='inventory-lookup-') as temporary:
@@ -34,29 +47,37 @@ def lookup_candidates(database, export_data, *, expected_database_sha256, hostna
         candidates=[]
         for item in inventory['assets']:
             asset=item['asset']
-            if asset['primary_hostname'] == hostname:
+            matching = sorted(obs['observation_id'] for obs in item['observations']
+                              if hostname is None and
+                              (obs['source'], obs['source_record_id']) == (source, source_record_id))
+            matched = (asset['primary_hostname'] == hostname) if hostname is not None else bool(matching)
+            if matched:
                 if len(candidates) == MAX_CANDIDATES:
-                    raise ValueError('too many hostname candidates; selection was not truncated')
-                candidates.append(dict(asset_id=asset['asset_id'],
-                    observation_count=len(item['observations']),finding_count=len(item['findings']),
-                    unassessed=not item['findings']))
+                    raise ValueError('too many candidates; selection was not truncated')
+                candidate = dict(asset_id=asset['asset_id'],
+                    observation_count=len(item['observations']), finding_count=len(item['findings']),
+                    unassessed=not item['findings'])
+                if hostname is None:
+                    candidate['matched_observation_ids'] = matching
+                candidates.append(candidate)
     candidates.sort(key=lambda item:item['asset_id'])
     state='no_candidates' if not candidates else ('one_candidate' if len(candidates)==1 else 'ambiguous_candidates')
-    return dict(schema_version=1,report_type='verified-hostname-candidates',match_status=state,
-        query=dict(field='primary_hostname',comparison='exact_retained_string',value=hostname),
+    return dict(schema_version=1,report_type=('verified-hostname-candidates' if hostname is not None else 'verified-source-record-candidates'),
+        match_status=state, query=query,
         database_sha256=expected_database_sha256,original_export_sha256=hashlib.sha256(export_data).hexdigest(),
         assessment_status=verified['status'],model_status=verified['model_binding']['status'],
         inventory_asset_count=inventory['asset_count'],candidate_count=len(candidates),candidates=candidates,
         asset_selected=False,source_identity_verified=False,accepted_ownership=False,remediation_performed=False,
-        interpretation='All retained assessment decisions reproduced before lookup. Hostnames are supplied '
+        interpretation='All retained assessment decisions reproduced before lookup. ' + (
+            'Hostnames are supplied ' if hostname is not None else 'Source record IDs are supplied ') +
             'labels, not asset identity. Review the candidate evidence and explicitly select an exact asset ID '
             'for investigation. No case folding, DNS resolution, wildcard matching, merging or automatic choice. '
             'Existing correlation can merge supplied FQDN claims; one candidate does not prove one physical asset. '
             'Missing findings mean unassessed, not clean.')
 
 
-def export_candidates(database,export_data,output,*,expected_database_sha256,hostname):
-    result=lookup_candidates(database,export_data,expected_database_sha256=expected_database_sha256,hostname=hostname)
+def export_candidates(database,export_data,output,*,expected_database_sha256,**selection):
+    result=lookup_candidates(database,export_data,expected_database_sha256=expected_database_sha256,**selection)
     text=json.dumps(result,sort_keys=True,indent=2,ensure_ascii=True,allow_nan=False)+'\n'
     if len(text.encode()) > MAX_REPORT_BYTES:
         raise ValueError('candidate report exceeds 1 MiB')
@@ -71,12 +92,16 @@ def main(argv=None):
     parser.add_argument('database',type=Path)
     parser.add_argument('--export',required=True,type=Path,help='exact original saved export')
     parser.add_argument('--expected-database-sha256',required=True)
-    parser.add_argument('--hostname',required=True,help='exact retained primary hostname, no normalization or wildcards')
+    query=parser.add_mutually_exclusive_group(required=True)
+    query.add_argument('--hostname',help='exact retained primary hostname')
+    query.add_argument('--source-record-id',help='exact retained record ID, requires --source')
+    parser.add_argument('--source',help='exact retained source, paired with --source-record-id')
     parser.add_argument('--output',required=True,type=Path,help='new private candidate JSON file')
     args=parser.parse_args(argv)
     try:
         result=export_candidates(args.database,_read(args.export),args.output,
-            expected_database_sha256=args.expected_database_sha256,hostname=args.hostname)
+            expected_database_sha256=args.expected_database_sha256,hostname=args.hostname,
+            source=args.source,source_record_id=args.source_record_id)
     except (OSError,ValueError,TypeError,KeyError,sqlite3.DatabaseError,UnicodeError,RecursionError,OverflowError):
         print('error: candidate lookup failed; check closed evidence, independent pin, exact label and new output',file=sys.stderr)
         return 2

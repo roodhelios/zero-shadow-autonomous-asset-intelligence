@@ -1,4 +1,4 @@
-# Find candidate IDs from a retained hostname
+# Find candidate IDs from a retained hostname or source record
 
 Investigation requires an exact asset ID. A supplied hostname is not that identity.
 This read-only lookup bridges a known retained label to candidate IDs without
@@ -40,9 +40,30 @@ The complete `python -m engine demo inventory` exercise now checks the known fix
 candidate before its separate investigation selection. It returns aggregate
 `lookup_candidates: 1` and `lookup_selected_asset: false`, then discards all temporary files.
 
+## Look up a saved source record
+
+When the input you have is an osquery UUID rather than a hostname, use the
+exact retained source and record pair. For the sample assessment above:
+
+```bash
+python -m engine inventory lookup "$review_dir/assessment.sqlite" \
+  --export examples/osquery-system-info-expanded.json \
+  --expected-database-sha256 "$database_pin" \
+  --source osquery-system-info \
+  --source-record-id 11111111-2222-4333-8444-555555555555 \
+  --output "$review_dir/record-candidates.json"
+```
+
+Expect one candidate and `asset_selected: false`. The private JSON also includes
+`matched_observation_ids`, so a reviewer can distinguish which record matched
+when several observations were correlated into one asset. It does not include
+observation payloads. The two selectors match exact retained strings, with no
+fallback to hostnames or cross-source lookup. Use either `--hostname` or the
+complete source/record pair. Keep the source and record IDs out of shared logs.
+
 ## Interpret matches honestly
 
-Matching uses literal equality with retained `primary_hostname`. No case folding,
+Hostname matching uses literal equality with retained `primary_hostname`. No case folding,
 trimming, wildcards, substring search, DNS resolution or fallback. Use the retained
 normalized spelling: `Checkout.example.test` and `checkout.example.test.` do not
 match `checkout.example.test` here. `no_candidates` means no retained match, not proof

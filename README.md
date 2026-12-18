@@ -65,7 +65,7 @@ complete supplied finding evidence, risk/routing explanations and dated proposed
 work. It verifies the complete assessment first and labels unassessed assets explicitly.
 No scripts, server or remote resources are needed to read the page.
 
-If you only know a retained hostname, use [candidate lookup](docs/asset-lookup.md)
+If you only know a retained hostname or source record, use [candidate lookup](docs/asset-lookup.md)
 to find exact IDs after full assessment replay. It preserves all retained matches,
 makes no automatic choice and does not change investigation's exact-ID requirement.
 For osquery, the [identity review](docs/identity-review.md) links supplied FQDN and

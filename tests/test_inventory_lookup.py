@@ -85,6 +85,51 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(result['candidates'][0]['observation_count'],2)
         self.assertFalse(result['asset_selected']);self.assertFalse(result['source_identity_verified'])
 
+    def test_each_source_record_keeps_its_observation_under_a_shared_asset(self):
+        database, original, pin = self.duplicate_inventory('duplicate.example.test')
+        options = dict(expected_database_sha256=pin, source='osquery-system-info')
+        ids = ('11111111-2222-4333-8444-666666666666', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+        with patch('socket.socket', side_effect=AssertionError('network forbidden')):
+            results = [lookup.lookup_candidates(database, original.read_bytes(),
+                       source_record_id=record, **options) for record in ids]
+            missed = lookup.lookup_candidates(database, original.read_bytes(),
+                **(options | dict(source='another-source', source_record_id=ids[0])))
+        self.assertEqual(missed['match_status'], 'no_candidates')
+        a, b = [r['candidates'][0] for r in results]
+        self.assertEqual(a['asset_id'], b['asset_id'])
+        self.assertEqual(a['observation_count'], 2)
+        self.assertEqual(len(a['matched_observation_ids']), 1)
+        self.assertEqual(len(b['matched_observation_ids']), 1)
+        self.assertNotEqual(a['matched_observation_ids'], b['matched_observation_ids'])
+        self.assertTrue(all(not r['asset_selected'] for r in results))
+
+    def test_source_and_record_required_and_exclusive_with_hostname(self):
+        cases = [dict(source='osquery-system-info'), dict(source_record_id='record'),
+                 dict(source='source', source_record_id='record', hostname='label'),
+                 dict(source='source', source_record_id='record\n')]
+        with patch.object(lookup, '_snapshot', side_effect=AssertionError('must not read')):
+            for selection in cases:
+                with self.subTest(selection=selection), self.assertRaises(ValueError):
+                    lookup.lookup_candidates(self.database, self.original.read_bytes(),
+                        expected_database_sha256=self.pin, **selection)
+
+    def test_source_record_cli_minimizes_stdout_and_rejects_changed_original(self):
+        record = '11111111-2222-4333-8444-555555555555'
+        command = [sys.executable, '-S', '-m', 'engine', 'inventory', 'lookup', str(self.database),
+            '--export', str(self.original), '--expected-database-sha256', self.pin,
+            '--source', 'osquery-system-info', '--source-record-id', record, '--output', str(self.output)]
+        child = subprocess.run(command, cwd=fixtures.ROOT, capture_output=True, text=True, timeout=30)
+        self.assertEqual(child.returncode, 0, child.stderr)
+        self.assertNotIn(record, child.stdout)
+        self.assertNotIn(str(self.root), child.stdout)
+        result = json.loads(self.output.read_text())
+        self.assertEqual(result['report_type'], 'verified-source-record-candidates')
+        self.assertEqual(result['candidates'][0]['asset_id'], 'asset-752c9c1b37e66798')
+        self.assertEqual(self.database.read_bytes(), self.before)
+        with self.assertRaises(ValueError):
+            lookup.lookup_candidates(self.database, self.original.read_bytes() + b' ',
+                expected_database_sha256=self.pin, source='osquery-system-info', source_record_id=record)
+
     def test_pin_and_query_validation_precede_replay(self):
         with patch.object(lookup,'verify_assessment',side_effect=AssertionError('must not read SQL')):
             for pin in ('invalid','0'*64):

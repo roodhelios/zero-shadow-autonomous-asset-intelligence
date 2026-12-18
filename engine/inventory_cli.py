@@ -14,7 +14,7 @@ COMMANDS = {
     "queue": ("database.inventory_assessment_queue", "export a pinned assessment's dated work queue"),
     "queue-table": ("database.inventory_assessment_table", "review dated priorities and unassessed assets in a private CSV"),
     "investigate": ("database.inventory_investigation", "trace one asset's observations, findings and dated work in private HTML"),
-    "lookup": ("database.inventory_lookup", "find candidate exact IDs from a retained hostname without choosing an asset"),
+    "lookup": ("database.inventory_lookup", "find candidate exact IDs from a retained hostname or source record without choosing an asset"),
     "recovery-proposal": ("database.inventory_recovery_decision", "retain and replay a supplied recovery proposal without replacing either history"),
     "response-history": ("database.inventory_response_history_compare", "compare independently pinned accepted response histories without selecting a winner"),
     "accepted-responses": ("database.inventory_response_acceptance", "retain verified response revisions with independent predecessor checks"),
