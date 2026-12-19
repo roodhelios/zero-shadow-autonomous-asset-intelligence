@@ -100,6 +100,7 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None, focus_findin
                      'not evidence that the asset is clean, assigned or remediated.</p>')
     for number, item in enumerate(selected, 1):
         finding_id = item['finding_id']
+        routing = item['ownership_resolution']
         focused = finding_id == focus_finding_id
         section = '<section id="focused-finding">' if focused else '<section>'
         title = 'Finding ' + str(number) + (' (selected)' if focused else '')
@@ -108,8 +109,11 @@ def _render(snapshot, dated, *, export_sha256, observation_id=None, focus_findin
                     ('Review priority', item['priority']), ('Technical risk score', item['risk_assessment']['score']),
                     ('Technical risk band', item['risk_assessment']['band']), ('Due date', item['due_date']),
                     ('Overdue at review date', item['overdue']),
-                    ('Routing status', item['ownership_resolution']['status']),
-                    ('Proposed team', item['ownership_resolution']['team_id']),
+                    ('Routing status', routing['status']),
+                    ('Proposed team', routing['team_id'] or 'None proposed'),
+                    ('Routing explanation', routing['explanation']),
+                    ('Candidate teams', routing['candidate_team_ids']),
+                    ('Matched rules', routing['matched_rule_ids']),
                     ('Proposed actions', item['actions'])]),
             _record('Retained finding and supplied evidence', findings[finding_id], expanded=focused),
             _record('Retained plan at the assessment date', plans[finding_id]),
