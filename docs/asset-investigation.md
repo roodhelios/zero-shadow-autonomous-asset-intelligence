@@ -80,6 +80,11 @@ other findings, original observations and dated work. A finding belonging to a
 different asset is refused. Choose one focus per report: `--finding-id` or
 `--observation-id`. Neither focus changes priorities or makes a decision.
 
+In each finding, the visible routing explanation names the retained candidate
+teams and matched rule IDs. An ambiguous result lists the tied candidates
+without proposing a team. An unmatched result lists no candidates and explains
+that no rule matched. These are tag-based proposals, not team acceptance.
+
 ## Failure and trust boundaries
 
 - An absent exact selection fails. A retained asset without supplied findings gets

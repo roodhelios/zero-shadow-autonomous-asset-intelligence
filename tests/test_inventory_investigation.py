@@ -131,6 +131,25 @@ class InvestigationTests(unittest.TestCase):
         self.assertIn('"status": "unmatched"', text)
         self.assertIn('"status": "ambiguous"', text)
         self.assertIn('"candidate_team_ids"', text)
+        sections = self.output.read_text().split('<section>')[1:]
+        by_status = {}
+        for section in sections:
+            visible = section.split('<details', 1)[0]
+            for status in ('resolved', 'unmatched', 'ambiguous'):
+                if '<dt>Routing status</dt><dd>&quot;' + status + '&quot;</dd>' in visible:
+                    by_status[status] = ''.join(Page(visible).text)
+        self.assertEqual(set(by_status), {'resolved', 'unmatched', 'ambiguous'})
+        self.assertIn('No ownership rule matched the supplied asset tags', by_status['unmatched'])
+        self.assertIn('Candidate teams[]', by_status['unmatched'])
+        self.assertIn('Equally specific ownership rules point to different teams', by_status['ambiguous'])
+        self.assertIn('Candidate teams', by_status['ambiguous'])
+        self.assertIn('Matched rules', by_status['ambiguous'])
+        self.assertIn('cloud-platform', by_status['ambiguous'])
+        self.assertIn('application-security', by_status['ambiguous'])
+        self.assertIn('internet-facing-review', by_status['ambiguous'])
+        self.assertIn('cloud-platform-owned', by_status['ambiguous'])
+        self.assertIn('Proposed team"None proposed"', by_status['ambiguous'])
+        self.assertIn('Proposed team"cloud-platform"', by_status['resolved'])
 
     def test_dated_table_finding_opens_exact_evidence_and_keeps_other_findings(self):
         record = json.loads((fixtures.EXAMPLES/'inventory-findings.jsonl').read_text())

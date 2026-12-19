@@ -66,6 +66,7 @@ work. It verifies the complete assessment first and labels unassessed assets exp
 No scripts, server or remote resources are needed to read the page.
 From the review CSV, pass an exact `--finding-id` to open its supplied evidence
 without losing the asset's other findings and observations.
+The finding page also shows which teams and rules explain its routing status.
 
 If you only know a retained hostname or source record, use [candidate lookup](docs/asset-lookup.md)
 to find exact IDs after full assessment replay. It preserves all retained matches,
