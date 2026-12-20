@@ -48,7 +48,7 @@ Expect `routing_preview_written`, one changed finding, zero unchanged findings a
 the SHA-256 of the private report. Open `"$work/preview.json"` locally. Its one
 change proposes moving `synthetic-checkout-review` from `cloud-platform` to
 `application-security`. The second inventory asset has no supplied finding, so
-it is outside both counts. Remove the temporary directory after review.
+it is outside both counts. Keep the temporary directory for the replay below.
 
 ## Read the difference
 
@@ -65,5 +65,28 @@ bounded. The output is published at mode 0600 without replacing any existing
 file. Stdout reports counts and a digest only. The private JSON contains finding,
 asset, rule and team identifiers, so keep it outside Git. Exact byte pins and
 current model replay do not authenticate the caller's tags or the candidate policy.
+
+## Verify a received preview
+
+Keep the trusted input pins and the expected report digest separately from the
+received files. The receiver needs the exact three inputs and the report. In this
+synthetic walkthrough only, use the digests of the files created above:
+
+```bash
+python -m engine inventory verify-routing-preview "$work/preview.json" "$work/assessment.sqlite" \
+  --export "$original" --candidate "$work/candidate.json" \
+  --expected-database-sha256 "$(digest "$work/assessment.sqlite")" \
+  --expected-export-sha256 "$(digest "$original")" \
+  --expected-candidate-sha256 "$(digest "$work/candidate.json")" \
+  --expected-report-sha256 "$(digest "$work/preview.json")"
+```
+
+Expect `routing_preview_reproduced` with the same changed and unchanged counts.
+Replay compares the complete generated JSON bytes against the received file. A
+reformatted copy or edited result fails, even with a new report pin. The file
+must be a regular file, not a symlink, and be no larger than 32 MiB. Verification
+does not write an output or change any input. The pin and replay do not establish
+who produced the report. Remove the temporary directory from the walkthrough
+after review.
 
 Prepared with assistant support.

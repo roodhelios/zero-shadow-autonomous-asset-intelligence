@@ -100,7 +100,8 @@ complete histories and preserves both tails. Recipient replay checks the exact
 proposal; it does not authenticate an operator or authorize store replacement.
 
 Use the [routing preview](docs/routing-preview.md) to check a candidate ownership
-directory against retained findings before adopting its rules.
+directory against retained findings before adopting its rules, or reproduce a
+received preview with independent input and report pins.
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.

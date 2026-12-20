@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import tempfile
 
+from database.inventory_assessment_queue_verify import MAX_REPORT_BYTES, _read_report
 from database.inventory_assessment_verify import _snapshot, verify_assessment
 from engine.discovery.osquery_collector import _publish, _read
 from engine.inventory_queue_cli import MAX_BYTES, _json
@@ -86,34 +87,76 @@ def preview_routing(database, export_data, candidate_data, *, expected_database_
     }
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+def _render(result):
+    rendered = json.dumps(result, sort_keys=True, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
+    if len(rendered) > MAX_REPORT_BYTES:
+        raise ValueError("routing preview exceeds 32 MiB")
+    return rendered
+
+
+def verify_preview(report, database, export_data, candidate_data, *, expected_report_sha256, **pins):
+    """Reproduce sender bytes without deriving inputs or settings from the report."""
+    if type(report) is not bytes or not 0 < len(report) <= MAX_REPORT_BYTES:
+        raise ValueError("expected a bounded private report")
+    digest = _pinned_digest(report, expected_report_sha256, "routing preview")
+    result = preview_routing(database, export_data, candidate_data, **pins)
+    if report != _render(result).encode("ascii"):
+        raise ValueError("complete routing preview did not reproduce")
+    return _summary(result, "routing_preview_reproduced", digest)
+
+
+def _summary(result, status, digest):
+    return {
+        "status": status,
+        "changed_finding_count": result["changed_finding_count"],
+        "unchanged_finding_count": result["unchanged_finding_count"],
+        "output_sha256": digest,
+    }
+
+
+def _command(argv, *, verify):
+    parser = argparse.ArgumentParser(
+        description="Reproduce an independently pinned routing preview." if verify else __doc__,
+        allow_abbrev=False)
+    if verify:
+        parser.add_argument("report", type=Path, help="received private preview JSON")
+        parser.add_argument("--expected-report-sha256", required=True)
     parser.add_argument("database", type=Path)
     parser.add_argument("--export", type=Path, required=True, help="original saved osquery or S3 export")
     parser.add_argument("--candidate", type=Path, required=True, help="proposed ownership directory JSON")
     for evidence in ("database", "export", "candidate"):
         parser.add_argument(f"--expected-{evidence}-sha256", required=True)
-    parser.add_argument("--output", type=Path, required=True, help="new private JSON output file")
+    if not verify:
+        parser.add_argument("--output", type=Path, required=True, help="new private JSON output file")
     args = parser.parse_args(argv)
     try:
-        result = preview_routing(args.database, _read(args.export), _read(args.candidate),
-            expected_database_sha256=args.expected_database_sha256,
-            expected_export_sha256=args.expected_export_sha256,
-            expected_candidate_sha256=args.expected_candidate_sha256)
-        rendered = json.dumps(result, sort_keys=True, indent=2, allow_nan=False) + "\n"
-        _publish(args.output, rendered)
+        pins = dict(expected_database_sha256=args.expected_database_sha256,
+                    expected_export_sha256=args.expected_export_sha256,
+                    expected_candidate_sha256=args.expected_candidate_sha256)
+        if verify:
+            report = _read_report(args.report)
+            summary = verify_preview(report, args.database, _read(args.export), _read(args.candidate),
+                expected_report_sha256=args.expected_report_sha256, **pins)
+        else:
+            result = preview_routing(args.database, _read(args.export), _read(args.candidate), **pins)
+            rendered = _render(result)
+            _publish(args.output, rendered)
+            summary = _summary(result, "routing_preview_written", hashlib.sha256(rendered.encode()).hexdigest())
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError, UnicodeError,
             RecursionError, OverflowError):
-        print("error: routing preview was not written; check retained evidence, pins, candidate and new output path",
-              file=sys.stderr)
+        action = "did not reproduce" if verify else "was not written"
+        print(f"error: routing preview {action}; check private inputs and independent pins", file=sys.stderr)
         return 2
-    print(json.dumps({
-        "status": "routing_preview_written",
-        "changed_finding_count": result["changed_finding_count"],
-        "unchanged_finding_count": result["unchanged_finding_count"],
-        "output_sha256": hashlib.sha256(rendered.encode()).hexdigest(),
-    }, sort_keys=True))
+    print(json.dumps(summary, sort_keys=True))
     return 0
+
+
+def main(argv=None):
+    return _command(argv, verify=False)
+
+
+def verify_main(argv=None):
+    return _command(argv, verify=True)
 
 
 if __name__ == "__main__":
