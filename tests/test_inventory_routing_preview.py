@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
-from database.inventory_routing_preview import preview_routing
+from database.inventory_routing_preview import _render, preview_routing, verify_preview
 from engine.__main__ import main
 
 
@@ -98,11 +98,11 @@ class RoutingPreviewTests(unittest.TestCase):
         candidate = self.root / "candidate.json"
         candidate.write_bytes(self.candidate())
         report = self.root / "preview.json"
-        args = ["inventory", "routing-preview", str(self.database), "--export", str(self.original),
-                "--candidate", str(candidate), "--output", str(report),
-                "--expected-database-sha256", sha256(self.database_bytes).hexdigest(),
-                "--expected-export-sha256", sha256(self.export).hexdigest(),
-                "--expected-candidate-sha256", sha256(candidate.read_bytes()).hexdigest()]
+        common = [str(self.database), "--export", str(self.original), "--candidate", str(candidate),
+                  "--expected-database-sha256", sha256(self.database_bytes).hexdigest(),
+                  "--expected-export-sha256", sha256(self.export).hexdigest(),
+                  "--expected-candidate-sha256", sha256(candidate.read_bytes()).hexdigest()]
+        args = ["inventory", "routing-preview", *common, "--output", str(report)]
         with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
             self.assertEqual(main(args), 0)
         summary = json.loads(stdout.getvalue())
@@ -119,3 +119,42 @@ class RoutingPreviewTests(unittest.TestCase):
         self.assertNotIn(str(self.root), stderr.getvalue())
         self.assertEqual(report.read_bytes(), before)
         self.assertEqual(self.database.read_bytes(), self.database_bytes)
+        verify_args = ["inventory", "verify-routing-preview", str(report), *common,
+                       "--expected-report-sha256", summary["output_sha256"]]
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(main(verify_args), 0)
+        received = json.loads(stdout.getvalue())
+        self.assertEqual(received, dict(summary, status="routing_preview_reproduced"))
+        self.assertNotIn(str(self.root), stdout.getvalue() + stderr.getvalue())
+        link = self.root / "alias.json"
+        link.symlink_to(report)
+        verify_args[2] = str(link)
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(main(verify_args), 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertNotIn(str(self.root), stderr.getvalue())
+
+    def test_recipient_replays_exact_bytes_and_rejects_a_repinned_report_edit(self):
+        candidate = self.candidate()
+        data = _render(self.preview(candidate)).encode()
+        pins = dict(expected_database_sha256=sha256(self.database_bytes).hexdigest(),
+                    expected_export_sha256=sha256(self.export).hexdigest(),
+                    expected_candidate_sha256=sha256(candidate).hexdigest())
+        result = verify_preview(data, self.database, self.export, candidate,
+            expected_report_sha256=sha256(data).hexdigest(), **pins)
+        self.assertEqual(result["status"], "routing_preview_reproduced")
+        self.assertEqual(result["changed_finding_count"], 1)
+        edited = data.replace(b'"changed_finding_count": 1', b'"changed_finding_count": 0')
+        self.assertNotEqual(edited, data)
+        for mismatched in (edited, data + b"\n"):
+            with self.assertRaisesRegex(ValueError, "did not reproduce"):
+                verify_preview(mismatched, self.database, self.export, candidate,
+                    expected_report_sha256=sha256(mismatched).hexdigest(), **pins)
+        self.assertEqual(self.database.read_bytes(), self.database_bytes)
+
+    def test_recipient_checks_report_pin_before_assessment_replay(self):
+        with patch("database.inventory_routing_preview.preview_routing",
+                   side_effect=AssertionError("must not replay unmatched report")):
+            with self.assertRaises(ValueError):
+                verify_preview(b"received private bytes", self.database, self.export, self.retained,
+                               expected_report_sha256="0" * 64)
