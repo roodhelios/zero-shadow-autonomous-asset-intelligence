@@ -1,0 +1,121 @@
+"""Exercise candidate routing with real retained SQLite evidence."""
+
+from contextlib import redirect_stderr, redirect_stdout
+from datetime import date, datetime, timezone
+from hashlib import sha256
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import sqlite3
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from database.inventory_assessment_cli import retain_assessment
+from database.inventory_cli import store_export
+from database.inventory_routing_preview import preview_routing
+from engine.__main__ import main
+
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+@unittest.skipUnless(os.name == "posix", "private assessment evidence requires POSIX")
+class RoutingPreviewTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.database = self.root / "assessed.sqlite"
+        discovery = self.root / "discovery.sqlite"
+        self.original = EXAMPLES / "osquery-system-info-expanded.json"
+        self.export = self.original.read_bytes()
+        self.retained = (EXAMPLES / "ownership-directory.json").read_bytes()
+        store_export(self.original, discovery, scope="synthetic",
+                     observed_at=datetime(2026, 10, 23, tzinfo=timezone.utc))
+        retain_assessment(discovery, (EXAMPLES / "inventory-findings.jsonl").read_bytes(),
+            self.retained, self.database, as_of=date(2026, 10, 23),
+            assessed_at=datetime(2026, 10, 23, 1, tzinfo=timezone.utc), export_data=self.export)
+        discovery.unlink()
+        self.database_bytes = self.database.read_bytes()
+
+    def candidate(self, *, ambiguous=False):
+        directory = json.loads(self.retained)
+        rule = next(rule for rule in directory["rules"] if rule["rule_id"] == "production-cloud-platform")
+        changed = dict(rule, team_id="application-security")
+        if ambiguous:
+            directory["rules"].append(dict(changed, rule_id="proposed-tie"))
+        else:
+            rule.update(changed)
+        return json.dumps(directory).encode()
+
+    def preview(self, candidate, **pins):
+        defaults = dict(expected_database_sha256=sha256(self.database_bytes).hexdigest(),
+                        expected_export_sha256=sha256(self.export).hexdigest(),
+                        expected_candidate_sha256=sha256(candidate).hexdigest())
+        return preview_routing(self.database, self.export, candidate, **(defaults | pins))
+
+    def test_reassignment_preserves_database_and_other_assessment_evidence(self):
+        candidate = self.candidate()
+        with patch("socket.socket", side_effect=AssertionError("no network")):
+            result = self.preview(candidate)
+        self.assertEqual(result["assessment_verification"]["status"], "assessment_reproduced")
+        self.assertEqual((result["changed_finding_count"], result["unchanged_finding_count"]), (1, 0))
+        change, = result["changes"]
+        self.assertEqual(change["finding_id"], "synthetic-checkout-review")
+        self.assertEqual(change["retained"]["team_id"], "cloud-platform")
+        self.assertEqual(change["proposed"]["team_id"], "application-security")
+        self.assertEqual(self.database.read_bytes(), self.database_bytes)
+        self.assertEqual(result, self.preview(candidate))
+
+    def test_equal_strength_stays_ambiguous_and_display_only_changes_are_not_reroutes(self):
+        change, = self.preview(self.candidate(ambiguous=True))["changes"]
+        self.assertEqual(change["proposed"]["status"], "ambiguous")
+        self.assertIsNone(change["proposed"]["team_id"])
+        self.assertEqual(change["proposed"]["candidate_team_ids"], ["application-security", "cloud-platform"])
+        directory = json.loads(self.retained)
+        directory["teams"][0]["display_name"] = "Renamed label"
+        result = self.preview(json.dumps(directory).encode())
+        self.assertEqual(result["changes"], [])
+        self.assertEqual((result["changed_finding_count"], result["unchanged_finding_count"]), (0, 1))
+
+    def test_bad_pins_stop_before_replay(self):
+        with patch("database.inventory_routing_preview.verify_assessment",
+                   side_effect=AssertionError("must not replay mismatched evidence")):
+            for role in ("database", "export", "candidate"):
+                with self.subTest(role=role), self.assertRaises(ValueError):
+                    self.preview(self.retained, **{f"expected_{role}_sha256": "0" * 64})
+
+    def test_changed_retained_decision_fails_even_with_matching_pin(self):
+        with sqlite3.connect(self.database) as connection:
+            connection.execute("DROP TRIGGER remediation_plans_no_update")
+            connection.execute("UPDATE remediation_plans SET priority = 'P3'")
+        with self.assertRaisesRegex(ValueError, "did not reproduce"):
+            self.preview(self.retained, expected_database_sha256=sha256(self.database.read_bytes()).hexdigest())
+
+    def test_public_cli_publishes_private_report_without_disclosing_details_or_overwriting(self):
+        candidate = self.root / "candidate.json"
+        candidate.write_bytes(self.candidate())
+        report = self.root / "preview.json"
+        args = ["inventory", "routing-preview", str(self.database), "--export", str(self.original),
+                "--candidate", str(candidate), "--output", str(report),
+                "--expected-database-sha256", sha256(self.database_bytes).hexdigest(),
+                "--expected-export-sha256", sha256(self.export).hexdigest(),
+                "--expected-candidate-sha256", sha256(candidate.read_bytes()).hexdigest()]
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(main(args), 0)
+        summary = json.loads(stdout.getvalue())
+        self.assertEqual(summary["status"], "routing_preview_written")
+        self.assertEqual(summary["changed_finding_count"], 1)
+        before = report.read_bytes()
+        self.assertEqual(summary["output_sha256"], sha256(before).hexdigest())
+        self.assertEqual(report.stat().st_mode & 0o777, 0o600)
+        for private in (str(self.root), "cloud-platform", "synthetic-checkout-review"):
+            self.assertNotIn(private, stdout.getvalue() + stderr.getvalue())
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(main(args), 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertNotIn(str(self.root), stderr.getvalue())
+        self.assertEqual(report.read_bytes(), before)
+        self.assertEqual(self.database.read_bytes(), self.database_bytes)

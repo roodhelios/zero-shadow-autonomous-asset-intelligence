@@ -67,6 +67,9 @@ Validation uses deterministic native SQLite fixtures, changed decisions and expo
 pin/date/model failures, read-only originals, capture-time path replacement and
 exclusive private CLI output. Prepared with assistant support.
 
+To compare a proposed directory instead of moving the review date, use the
+[ownership routing preview](routing-preview.md).
+
 ## Reproduce a received report
 
 The sender's output digest is useful only if retained through an independently
