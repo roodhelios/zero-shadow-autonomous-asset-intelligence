@@ -99,6 +99,9 @@ To retain a proposed recovery choice and rationale, use
 complete histories and preserves both tails. Recipient replay checks the exact
 proposal; it does not authenticate an operator or authorize store replacement.
 
+Use the [routing preview](docs/routing-preview.md) to check a candidate ownership
+directory against retained findings before adopting its rules.
+
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
 Keep actual evidence, reports, databases and private keys outside Git.

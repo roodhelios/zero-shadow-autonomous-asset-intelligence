@@ -12,6 +12,7 @@ COMMANDS = {
     "assess": ("database.inventory_assessment_cli", "retain supplied findings and ownership decisions"),
     "verify": ("database.inventory_assessment_verify", "reproduce an assessment against its original export"),
     "queue": ("database.inventory_assessment_queue", "export a pinned assessment's dated work queue"),
+    "routing-preview": ("database.inventory_routing_preview", "compare proposed routing against a reproduced assessment"),
     "queue-table": ("database.inventory_assessment_table", "review dated priorities and unassessed assets in a private CSV"),
     "investigate": ("database.inventory_investigation", "trace one asset's observations, findings and dated work in private HTML"),
     "lookup": ("database.inventory_lookup", "find candidate exact IDs from a retained hostname or source record without choosing an asset"),
