@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
-from database.inventory_routing_compare import compare_routing
+from database.inventory_routing_compare import compare_routing, verify_comparison
 from database.inventory_routing_preview import _render, preview_routing, verify_preview
 from engine.__main__ import main
 
@@ -219,3 +219,42 @@ class RoutingPreviewTests(unittest.TestCase):
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(main(command), 2)
         self.assertEqual(dest.read_bytes(), exact)
+        verify = ["inventory", "verify-routing-compare", str(dest), str(self.database), *command[5:],
+                  "--expected-report-sha256", summary["report_sha256"]]
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(verify), 0)
+        self.assertEqual(json.loads(out.getvalue()), dict(summary, status="routing_comparison_reproduced"))
+        link = self.root / "alias.json"
+        link.symlink_to(dest)
+        verify[2] = str(link)
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as errors:
+            self.assertEqual(main(verify), 2)
+        self.assertEqual(out.getvalue(), "")
+        self.assertNotIn(str(self.root), errors.getvalue())
+        self.assertEqual(dest.read_bytes(), exact)
+
+    def test_compare_recipient_rejects_repinned_edit_and_swapped_candidates(self):
+        left, right = self.candidate(ambiguous=True), self.candidate()
+        data = _render(self.compare_proposals(left, right)).encode("ascii")
+        options = dict(database=self.database, export=self.export, left=left, right=right,
+                       expected_database_sha256=sha256(self.database_bytes).hexdigest(),
+                       expected_export_sha256=sha256(self.export).hexdigest(),
+                       expected_left_sha256=sha256(left).hexdigest(),
+                       expected_right_sha256=sha256(right).hexdigest())
+        self.assertEqual(verify_comparison(data, expected_report_sha256=sha256(data).hexdigest(),
+                                          **options)["differing_finding_count"], 1)
+        edited = data.replace(b'"differing_finding_count": 1', b'"differing_finding_count": 0')
+        self.assertNotEqual(edited, data)
+        for changed in (edited, data + b"\n"):
+            with self.assertRaisesRegex(ValueError, "did not reproduce"):
+                verify_comparison(changed, expected_report_sha256=sha256(changed).hexdigest(), **options)
+        swapped = options | dict(left=right, right=left,
+                                 expected_left_sha256=sha256(right).hexdigest(),
+                                 expected_right_sha256=sha256(left).hexdigest())
+        with self.assertRaisesRegex(ValueError, "did not reproduce"):
+            verify_comparison(data, expected_report_sha256=sha256(data).hexdigest(), **swapped)
+
+    def test_comparison_report_pin_rejected_before_replay(self):
+        with patch("database.inventory_routing_compare.compare_routing", side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError, "independently retained pin"):
+                verify_comparison(b"received private bytes", expected_report_sha256="0"*64)

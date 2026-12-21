@@ -23,6 +23,7 @@ COMMANDS = {
     "enrolled-responses": ("database.inventory_response_authority", "attribute exact response revisions under a separately pinned reviewer key policy"),
     "identity-responses": ("database.inventory_identity_responses", "retain supplied hypotheses against exact original-row identity groups"),
     "identity-review": ("database.inventory_identity_review", "review original-row-linked osquery FQDN and UUID claims without changing assets"),
+    "verify-routing-compare": ("database.inventory_routing_compare", "reproduce a received comparison of ownership proposals"),
     "verify-routing-preview": ("database.inventory_routing_preview", "reproduce a received ownership routing preview"),
     "verify-queue": ("database.inventory_assessment_queue_verify", "reproduce a queue using independent pins and date"),
 }
@@ -42,7 +43,7 @@ def main(argv=None):
         return 0
     selected = parser.parse_args(arguments)
     tool = import_module(COMMANDS[selected.command][0])
-    handler = tool.verify_main if selected.command == "verify-routing-preview" else tool.main
+    handler = tool.verify_main if selected.command in {"verify-routing-preview", "verify-routing-compare"} else tool.main
     return handler(selected.arguments)
 
 

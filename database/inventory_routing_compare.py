@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
+from database.inventory_assessment_queue_verify import MAX_REPORT_BYTES, _read_report
 from database.inventory_routing_preview import _pinned_digest, _render, _replayed_inputs
 from engine.discovery.osquery_collector import _publish, _read
 from engine.inventory_queue_cli import MAX_BYTES, _json
@@ -58,32 +59,65 @@ def compare_routing(database, export, left, right, *, expected_database_sha256,
             "and no retained record was changed.")
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+def verify_comparison(received, *, expected_report_sha256, **options):
+    """Reproduce a received report without obtaining any input or setting from it."""
+    if type(received) is not bytes or not 0 < len(received) <= MAX_REPORT_BYTES:
+        raise ValueError("expected bounded private comparison bytes")
+    digest = _pinned_digest(received, expected_report_sha256, "routing comparison")
+    report = compare_routing(**options)
+    if received != _render(report).encode("ascii"):
+        raise ValueError("complete routing comparison did not reproduce")
+    return _summary(report, "routing_comparison_reproduced", digest)
+
+
+def _summary(report, status, digest):
+    return dict(status=status,
+        differing_finding_count=report["differing_finding_count"],
+        matching_finding_count=report["matching_finding_count"],
+        differing_status_transitions=report["differing_status_transitions"],
+        report_sha256=digest)
+
+
+def _command(argv, *, verify):
+    parser = argparse.ArgumentParser(
+        description="Replay a received two-proposal comparison." if verify else __doc__, allow_abbrev=False)
+    if verify:
+        parser.add_argument("report", type=Path)
+        parser.add_argument("--expected-report-sha256", required=True)
     parser.add_argument("database", type=Path)
     for role in ("export", "left", "right"):
         parser.add_argument("--" + role, type=Path, required=True)
     for role in ("database", "export", "left", "right"):
         parser.add_argument(f"--expected-{role}-sha256", required=True)
-    parser.add_argument("--output", type=Path, required=True, help="new private JSON report")
+    if not verify:
+        parser.add_argument("--output", type=Path, required=True, help="new private JSON report")
     args = vars(parser.parse_args(argv))
-    dest = args.pop("output")
     try:
         for role in ("export", "left", "right"):
             args[role] = _read(args[role])
-        report = compare_routing(**args)
-        rendered = _render(report)
-        _publish(dest, rendered)
+        if verify:
+            received = _read_report(args.pop("report"))
+            summary = verify_comparison(received, **args)
+        else:
+            dest = args.pop("output")
+            report = compare_routing(**args)
+            rendered = _render(report)
+            _publish(dest, rendered)
+            summary = _summary(report, "routing_comparison_written", sha256(rendered.encode("ascii")).hexdigest())
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError, RecursionError, OverflowError):
-        print("error: routing comparison failed; check the private inputs, pins and new output path",
+        print("error: routing comparison failed; check private inputs and all independent pins",
               file=sys.stderr)
         return 2
-    print(json.dumps(dict(status="routing_comparison_written",
-        differing_finding_count=report["differing_finding_count"],
-        matching_finding_count=report["matching_finding_count"],
-        differing_status_transitions=report["differing_status_transitions"],
-        report_sha256=sha256(rendered.encode("ascii")).hexdigest()), sort_keys=True))
+    print(json.dumps(summary, sort_keys=True))
     return 0
+
+
+def main(argv=None):
+    return _command(argv, verify=False)
+
+
+def verify_main(argv=None):
+    return _command(argv, verify=True)
 
 
 if __name__ == "__main__":
