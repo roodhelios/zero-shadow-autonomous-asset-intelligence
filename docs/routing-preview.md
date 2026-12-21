@@ -129,6 +129,28 @@ Use independently retained SHA-256 values for real inputs. The new private
 output cannot overwrite existing evidence. Stdout omits identifiers and paths.
 This comparison does not choose either proposal, recalculate risk, or update
 accepted ownership. The report is private and should stay outside Git. Remove
-the synthetic temporary directory when finished.
+the synthetic temporary directory after the recipient example below.
+
+### Replay the comparison as a recipient
+
+Use the independently retained report digest and the same ordered left and right
+inputs, with their trusted pins. In the synthetic terminal above:
+
+```bash
+python -m engine inventory verify-routing-compare "$work/compare.json" "$work/assessment.sqlite" \
+  --export "$original" --left "$work/left.json" --right "$work/candidate.json" \
+  --expected-database-sha256 "$(digest "$work/assessment.sqlite")" \
+  --expected-export-sha256 "$(digest "$original")" \
+  --expected-left-sha256 "$(digest "$work/left.json")" \
+  --expected-right-sha256 "$(digest "$work/candidate.json")" \
+  --expected-report-sha256 "$(digest "$work/compare.json")"
+```
+
+Expect `routing_comparison_reproduced` with the original counts and digest.
+The recipient regenerates the entire report and compares exact bytes, with no
+output writes. Reformatting, reversing left and right, or editing a count
+cannot reproduce the report. Use a regular private report file, up to 32 MiB.
+Replay establishes current-model consistency, not source or reviewer identity
+or accepted ownership.
 
 Prepared with assistant support.
