@@ -86,7 +86,49 @@ Replay compares the complete generated JSON bytes against the received file. A
 reformatted copy or edited result fails, even with a new report pin. The file
 must be a regular file, not a symlink, and be no larger than 32 MiB. Verification
 does not write an output or change any input. The pin and replay do not establish
-who produced the report. Remove the temporary directory from the walkthrough
-after review.
+who produced the report. Keep the temporary directory if you want to compare proposals below.
+
+## Compare two proposals on the same findings
+
+Comparing two separate previews requires joining findings and interpreting
+missing rows. Use `routing-compare` to evaluate both policies in one replay.
+The report includes the retained resolution alongside each differing pair.
+
+In the same terminal, create a left proposal that adds a competing rule for the
+synthetic checkout finding. The previous candidate file is the right proposal:
+
+```bash
+python - "$work/left.json" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+directory = json.loads(Path("examples/ownership-directory.json").read_text())
+rule = next(rule for rule in directory["rules"] if rule["rule_id"] == "production-cloud-platform")
+directory["rules"].append(dict(rule, rule_id="proposed-tie", team_id="application-security"))
+Path(sys.argv[1]).write_text(json.dumps(directory), encoding="utf-8")
+PYTHON
+python -m engine inventory routing-compare "$work/assessment.sqlite" \
+  --export "$original" --left "$work/left.json" --right "$work/candidate.json" \
+  --expected-database-sha256 "$(digest "$work/assessment.sqlite")" \
+  --expected-export-sha256 "$(digest "$original")" \
+  --expected-left-sha256 "$(digest "$work/left.json")" \
+  --expected-right-sha256 "$(digest "$work/candidate.json")" \
+  --output "$work/compare.json"
+```
+
+Expect `routing_comparison_written` with one differing finding, no matching
+findings and `{"ambiguous_to_resolved": 1}` in the transition counts. The right
+proposal selects Application Security; the left proposal leaves the finding
+ambiguous. The retained proposal is still Cloud Platform. Labels like
+`resolved_to_resolved` can also appear if the team or matching rules differ.
+A finding is counted as matching when its two complete resolutions agree,
+even when the candidate files have different bytes.
+
+Use independently retained SHA-256 values for real inputs. The new private
+output cannot overwrite existing evidence. Stdout omits identifiers and paths.
+This comparison does not choose either proposal, recalculate risk, or update
+accepted ownership. The report is private and should stay outside Git. Remove
+the synthetic temporary directory when finished.
 
 Prepared with assistant support.

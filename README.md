@@ -101,7 +101,8 @@ proposal; it does not authenticate an operator or authorize store replacement.
 
 Use the [routing preview](docs/routing-preview.md) to check a candidate ownership
 directory against retained findings before adopting its rules, or reproduce a
-received preview with independent input and report pins.
+received preview with independent input and report pins. To compare two proposed
+directories against one assessment, use [routing-compare](docs/routing-preview.md#compare-two-proposals-on-the-same-findings).
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.

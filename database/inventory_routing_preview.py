@@ -27,14 +27,8 @@ def _pinned_digest(data, expected, label):
     return digest
 
 
-def preview_routing(database, export_data, candidate_data, *, expected_database_sha256,
-                    expected_export_sha256, expected_candidate_sha256):
-    """Keep findings and reviewed tags fixed while comparing ownership proposals."""
-    if len(candidate_data) > MAX_BYTES:
-        raise ValueError("candidate directory exceeds 4 MiB")
-    candidate_digest = _pinned_digest(candidate_data, expected_candidate_sha256, "candidate")
+def _replayed_inputs(database, export_data, expected_database_sha256, expected_export_sha256):
     export_digest = _pinned_digest(export_data, expected_export_sha256, "saved export")
-    candidate = OwnershipDirectory.from_dict(_json(candidate_data))
 
     with tempfile.TemporaryDirectory(prefix="routing-preview-") as directory:
         snapshot = Path(directory) / "assessment.sqlite"
@@ -49,6 +43,18 @@ def preview_routing(database, export_data, candidate_data, *, expected_database_
             ).fetchone()
 
     baseline = OwnershipDirectory.from_dict(_json(retained.encode()))
+    return findings, baseline, as_of, database_digest, export_digest, verified
+
+
+def preview_routing(database, export_data, candidate_data, *, expected_database_sha256,
+                    expected_export_sha256, expected_candidate_sha256):
+    """Keep findings and reviewed tags fixed while comparing ownership proposals."""
+    if len(candidate_data) > MAX_BYTES:
+        raise ValueError("candidate directory exceeds 4 MiB")
+    candidate_digest = _pinned_digest(candidate_data, expected_candidate_sha256, "candidate")
+    candidate = OwnershipDirectory.from_dict(_json(candidate_data))
+    findings, baseline, as_of, database_digest, export_digest, verified = _replayed_inputs(
+        database, export_data, expected_database_sha256, expected_export_sha256)
     changes = []
     finding_count = 0
     for line in findings.splitlines():
