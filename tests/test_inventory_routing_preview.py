@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
+from database.inventory_routing_compare import compare_routing
 from database.inventory_routing_preview import _render, preview_routing, verify_preview
 from engine.__main__ import main
 
@@ -158,3 +159,63 @@ class RoutingPreviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_preview(b"received private bytes", self.database, self.export, self.retained,
                                expected_report_sha256="0" * 64)
+
+    def compare_proposals(self, left, right, **overrides):
+        pins = dict(expected_database_sha256=sha256(self.database_bytes).hexdigest(),
+                    expected_export_sha256=sha256(self.export).hexdigest(),
+                    expected_left_sha256=sha256(left).hexdigest(),
+                    expected_right_sha256=sha256(right).hexdigest())
+        return compare_routing(self.database, self.export, left, right, **(pins | overrides))
+
+    def test_compare_replays_once_and_preserves_ambiguous_and_retained_routes(self):
+        from database.inventory_routing_preview import verify_assessment
+
+        with patch("database.inventory_routing_preview.verify_assessment", wraps=verify_assessment) as replay:
+            report = self.compare_proposals(self.candidate(ambiguous=True), self.candidate())
+        replay.assert_called_once()
+        self.assertEqual(report["differing_status_transitions"], {"ambiguous_to_resolved": 1})
+        row, = report["differences"]
+        self.assertEqual(row["retained"]["team_id"], "cloud-platform")
+        self.assertIsNone(row["left"]["team_id"])
+        self.assertEqual(row["right"]["team_id"], "application-security")
+        self.assertEqual(self.database.read_bytes(), self.database_bytes)
+
+    def test_compare_agreement_and_same_status_team_change(self):
+        stable = self.compare_proposals(self.retained, self.retained + b"\n")
+        self.assertEqual((stable["matching_finding_count"], stable["differences"]), (1, []))
+        self.assertNotEqual(stable["left_directory_sha256"], stable["right_directory_sha256"])
+        moved = self.compare_proposals(self.retained, self.candidate())
+        self.assertEqual(moved["differing_status_transitions"], {"resolved_to_resolved": 1})
+
+    def test_compare_requires_each_pin_and_publishes_only_private_results(self):
+        left = self.root / "left.json"
+        right = self.root / "right.json"
+        dest = self.root / "comparison.json"
+        left.write_bytes(self.candidate(ambiguous=True))
+        right.write_bytes(self.candidate())
+        command = ["inventory", "routing-compare", str(self.database), "--output", str(dest),
+                   "--export", str(self.original), "--left", str(left), "--right", str(right)]
+        for role, raw in (("database", self.database_bytes), ("export", self.export),
+                          ("left", left.read_bytes()), ("right", right.read_bytes())):
+            command.extend(["--expected-" + role + "-sha256", sha256(raw).hexdigest()])
+        for role in ("left", "right"):
+            bad = command.copy()
+            bad[bad.index("--expected-" + role + "-sha256") + 1] = "0" * 64
+            with patch("database.inventory_routing_compare._replayed_inputs",
+                       side_effect=AssertionError("bad candidate pin must stop before replay")):
+                with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+                    self.assertEqual(main(bad), 2)
+            self.assertFalse(dest.exists())
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn(str(self.root), err.getvalue())
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(command), 0)
+        summary = json.loads(out.getvalue())
+        self.assertNotIn("synthetic-checkout-review", out.getvalue())
+        self.assertEqual(summary["differing_finding_count"], 1)
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o600)
+        exact = dest.read_bytes()
+        self.assertEqual(summary["report_sha256"], sha256(exact).hexdigest())
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(main(command), 2)
+        self.assertEqual(dest.read_bytes(), exact)
