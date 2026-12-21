@@ -153,4 +153,23 @@ cannot reproduce the report. Use a regular private report file, up to 32 MiB.
 Replay establishes current-model consistency, not source or reviewer identity
 or accepted ownership.
 
+### Review a minimized comparison table
+
+Add `--table-output "$work/compare.csv"` to the recipient command above before
+removing the temporary directory. The new private file is written only after
+exact report replay. For the synthetic case:
+
+```csv
+comparison_row,retained_status,left_status,right_status,selected_team_changed,matched_rules_changed,candidate_teams_changed
+1,resolved,ambiguous,resolved,true,true,true
+```
+
+The first column is the one-based position in the private report's
+`differences` list. It is not an asset or finding ID. The CSV shows status
+and whether values changed without exposing team, rule, asset or finding names.
+A header-only table means the two proposals agreed on all reproduced findings.
+Stdout reports `routing_comparison_table_written` and the exact table digest.
+Output needs a new private path. The table itself is not an approval or a
+replacement for the full report.
+
 Prepared with assistant support.

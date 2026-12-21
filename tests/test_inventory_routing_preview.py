@@ -224,6 +224,30 @@ class RoutingPreviewTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as out:
             self.assertEqual(main(verify), 0)
         self.assertEqual(json.loads(out.getvalue()), dict(summary, status="routing_comparison_reproduced"))
+        table = self.root / "comparison.csv"
+        table_args = [*verify, "--table-output", str(table)]
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(table_args), 0)
+        receipt = json.loads(out.getvalue())
+        self.assertEqual(receipt["status"], "routing_comparison_table_written")
+        expected = ("comparison_row,retained_status,left_status,right_status,"
+                    "selected_team_changed,matched_rules_changed,candidate_teams_changed\n"
+                    "1,resolved,ambiguous,resolved,true,true,true\n")
+        self.assertEqual(table.read_bytes(), expected.encode("ascii"))
+        self.assertEqual(receipt["table_sha256"], sha256(expected.encode("ascii")).hexdigest())
+        self.assertEqual(table.stat().st_mode & 0o777, 0o600)
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(main(table_args), 2)
+        self.assertEqual(table.read_text(), expected)
+        table.unlink()
+        edited = exact.replace(b'"differing_finding_count": 1', b'"differing_finding_count": 0')
+        self.assertNotEqual(edited, exact)
+        dest.write_bytes(edited)
+        table_args[table_args.index("--expected-report-sha256") + 1] = sha256(edited).hexdigest()
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(main(table_args), 2)
+        self.assertFalse(table.exists())
+        dest.write_bytes(exact)
         link = self.root / "alias.json"
         link.symlink_to(dest)
         verify[2] = str(link)

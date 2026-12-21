@@ -2,7 +2,9 @@
 
 import argparse
 from collections import Counter
+import csv
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import sqlite3
@@ -59,7 +61,7 @@ def compare_routing(database, export, left, right, *, expected_database_sha256,
             "and no retained record was changed.")
 
 
-def verify_comparison(received, *, expected_report_sha256, **options):
+def _replay_comparison(received, *, expected_report_sha256, **options):
     """Reproduce a received report without obtaining any input or setting from it."""
     if type(received) is not bytes or not 0 < len(received) <= MAX_REPORT_BYTES:
         raise ValueError("expected bounded private comparison bytes")
@@ -67,7 +69,31 @@ def verify_comparison(received, *, expected_report_sha256, **options):
     report = compare_routing(**options)
     if received != _render(report).encode("ascii"):
         raise ValueError("complete routing comparison did not reproduce")
+    return report, digest
+
+
+def verify_comparison(received, *, expected_report_sha256, **options):
+    report, digest = _replay_comparison(received, expected_report_sha256=expected_report_sha256, **options)
     return _summary(report, "routing_comparison_reproduced", digest)
+
+
+def render_verified_table(received, *, expected_report_sha256, **options):
+    """Project only fixed labels, flags, and private report row numbers after replay."""
+    report, digest = _replay_comparison(received, expected_report_sha256=expected_report_sha256, **options)
+    output = StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(("comparison_row", "retained_status", "left_status", "right_status",
+                     "selected_team_changed", "matched_rules_changed", "candidate_teams_changed"))
+    for row_number, difference in enumerate(report["differences"], 1):
+        left, right = difference["left"], difference["right"]
+        writer.writerow((row_number, difference["retained"]["status"], left["status"], right["status"],
+            *(str(left[field] != right[field]).lower() for field in
+              ("team_id", "matched_rule_ids", "candidate_team_ids"))))
+    table = output.getvalue()
+    if len(table) > MAX_BYTES:
+        raise ValueError("routing comparison table exceeds bounds")
+    summary = _summary(report, "routing_comparison_table_written", digest)
+    return table, dict(summary, table_sha256=sha256(table.encode("ascii")).hexdigest())
 
 
 def _summary(report, status, digest):
@@ -84,6 +110,7 @@ def _command(argv, *, verify):
     if verify:
         parser.add_argument("report", type=Path)
         parser.add_argument("--expected-report-sha256", required=True)
+        parser.add_argument("--table-output", type=Path, help="write a new minimized private CSV after replay")
     parser.add_argument("database", type=Path)
     for role in ("export", "left", "right"):
         parser.add_argument("--" + role, type=Path, required=True)
@@ -97,7 +124,12 @@ def _command(argv, *, verify):
             args[role] = _read(args[role])
         if verify:
             received = _read_report(args.pop("report"))
-            summary = verify_comparison(received, **args)
+            table_dest = args.pop("table_output")
+            if table_dest is None:
+                summary = verify_comparison(received, **args)
+            else:
+                table, summary = render_verified_table(received, **args)
+                _publish(table_dest, table)
         else:
             dest = args.pop("output")
             report = compare_routing(**args)
