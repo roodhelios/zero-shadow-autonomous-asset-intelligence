@@ -240,12 +240,16 @@ class RoutingPreviewTests(unittest.TestCase):
             self.assertEqual(main(table_args), 2)
         self.assertEqual(table.read_text(), expected)
         table.unlink()
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main([*table_args, "--ambiguity-first"]), 0)
+        self.assertEqual(table.read_text(), expected)
+        table.unlink()
         edited = exact.replace(b'"differing_finding_count": 1', b'"differing_finding_count": 0')
         self.assertNotEqual(edited, exact)
         dest.write_bytes(edited)
         table_args[table_args.index("--expected-report-sha256") + 1] = sha256(edited).hexdigest()
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            self.assertEqual(main(table_args), 2)
+            self.assertEqual(main([*table_args, "--ambiguity-first"]), 2)
         self.assertFalse(table.exists())
         dest.write_bytes(exact)
         link = self.root / "alias.json"
@@ -277,6 +281,29 @@ class RoutingPreviewTests(unittest.TestCase):
                                  expected_right_sha256=sha256(left).hexdigest())
         with self.assertRaisesRegex(ValueError, "did not reproduce"):
             verify_comparison(data, expected_report_sha256=sha256(data).hexdigest(), **swapped)
+
+    def test_ambiguity_first_keeps_original_row_references_and_stable_ties(self):
+        import csv
+        from database.inventory_routing_compare import render_verified_table
+
+        def proposal(status):
+            return dict(status=status, team_id=None, matched_rule_ids=[], candidate_team_ids=[])
+
+        def difference(left, right):
+            return dict(retained=proposal("resolved"), left=proposal(left), right=proposal(right))
+
+        report = self.compare_proposals(self.retained, self.candidate())
+        report["differences"] = [difference(left, right) for left, right in (
+            ("resolved", "unmatched"), ("ambiguous", "resolved"),
+            ("unmatched", "ambiguous"), ("ambiguous", "ambiguous"), ("resolved", "ambiguous"),
+        )]
+        with patch("database.inventory_routing_compare._replay_comparison", return_value=(report, "0"*64)):
+            ordinary, _ = render_verified_table(b"private fixture", expected_report_sha256="0"*64)
+            ranked, _ = render_verified_table(b"private fixture", expected_report_sha256="0"*64,
+                                               ambiguity_first=True)
+        ids = lambda table: [item["comparison_row"] for item in csv.DictReader(StringIO(table))]
+        self.assertEqual(ids(ordinary), ["1", "2", "3", "4", "5"])
+        self.assertEqual(ids(ranked), ["3", "5", "4", "2", "1"])
 
     def test_comparison_report_pin_rejected_before_replay(self):
         with patch("database.inventory_routing_compare.compare_routing", side_effect=AssertionError):
