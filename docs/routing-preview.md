@@ -167,6 +167,14 @@ comparison_row,retained_status,left_status,right_status,selected_team_changed,ma
 The first column is the one-based position in the private report's
 `differences` list. It is not an asset or finding ID. The CSV shows status
 and whether values changed without exposing team, rule, asset or finding names.
+For a handoff focused on ambiguity, add `--ambiguity-first` alongside
+`--table-output`. Treating the left directory as the earlier proposal, the
+order is newly ambiguous on the right, ambiguous on both sides, ambiguity
+removed on the right, then all other differences. Rows in each group keep
+their original order. The `comparison_row` still locates the original row in
+the reproduced report; it is not the CSV line number. This is a review order,
+not a severity score. It does not include matching rows or accept a proposal.
+
 A header-only table means the two proposals agreed on all reproduced findings.
 Stdout reports `routing_comparison_table_written` and the exact table digest.
 Output needs a new private path. The table itself is not an approval or a

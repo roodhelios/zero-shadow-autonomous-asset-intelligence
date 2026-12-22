@@ -77,14 +77,24 @@ def verify_comparison(received, *, expected_report_sha256, **options):
     return _summary(report, "routing_comparison_reproduced", digest)
 
 
-def render_verified_table(received, *, expected_report_sha256, **options):
+def _ambiguity_rank(difference):
+    left, right = (difference[side]["status"] == "ambiguous" for side in ("left", "right"))
+    if right:
+        return 1 if left else 0
+    return 2 if left else 3
+
+
+def render_verified_table(received, *, expected_report_sha256, ambiguity_first=False, **options):
     """Project only fixed labels, flags, and private report row numbers after replay."""
     report, digest = _replay_comparison(received, expected_report_sha256=expected_report_sha256, **options)
     output = StringIO(newline="")
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(("comparison_row", "retained_status", "left_status", "right_status",
                      "selected_team_changed", "matched_rules_changed", "candidate_teams_changed"))
-    for row_number, difference in enumerate(report["differences"], 1):
+    rows = enumerate(report["differences"], 1)
+    if ambiguity_first:
+        rows = sorted(rows, key=lambda item: _ambiguity_rank(item[1]))
+    for row_number, difference in rows:
         left, right = difference["left"], difference["right"]
         writer.writerow((row_number, difference["retained"]["status"], left["status"], right["status"],
             *(str(left[field] != right[field]).lower() for field in
@@ -111,6 +121,8 @@ def _command(argv, *, verify):
         parser.add_argument("report", type=Path)
         parser.add_argument("--expected-report-sha256", required=True)
         parser.add_argument("--table-output", type=Path, help="write a new minimized private CSV after replay")
+        parser.add_argument("--ambiguity-first", action="store_true",
+                            help="rank rows by ambiguity in the right proposal")
     parser.add_argument("database", type=Path)
     for role in ("export", "left", "right"):
         parser.add_argument("--" + role, type=Path, required=True)
@@ -119,6 +131,9 @@ def _command(argv, *, verify):
     if not verify:
         parser.add_argument("--output", type=Path, required=True, help="new private JSON report")
     args = vars(parser.parse_args(argv))
+    ambiguity_first = args.pop("ambiguity_first", False)
+    if ambiguity_first and args["table_output"] is None:
+        parser.error("--ambiguity-first requires --table-output")
     try:
         for role in ("export", "left", "right"):
             args[role] = _read(args[role])
@@ -128,7 +143,7 @@ def _command(argv, *, verify):
             if table_dest is None:
                 summary = verify_comparison(received, **args)
             else:
-                table, summary = render_verified_table(received, **args)
+                table, summary = render_verified_table(received, ambiguity_first=ambiguity_first, **args)
                 _publish(table_dest, table)
         else:
             dest = args.pop("output")
