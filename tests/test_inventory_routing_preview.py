@@ -305,6 +305,20 @@ class RoutingPreviewTests(unittest.TestCase):
         self.assertEqual(ids(ordinary), ["1", "2", "3", "4", "5"])
         self.assertEqual(ids(ranked), ["3", "5", "4", "2", "1"])
 
+    def test_documented_routing_outcome_exercise_uses_real_retained_evidence(self):
+        from engine.demo_routing_review import exercise
+        with patch("socket.socket", side_effect=AssertionError("no network")):
+            result = exercise()
+        self.assertEqual(result["status"], "routing_review_exercise_passed")
+        self.assertEqual(result["reports_reproduced"], 4)
+        self.assertEqual(result["repinned_edits_rejected"], 4)
+        self.assertTrue(result["assessment_unchanged"])
+        self.assertFalse(result["ownership_accepted"])
+        self.assertEqual([(x["left"], x["right"]) for x in result["outcomes"]],
+                         [("resolved", "ambiguous"), ("ambiguous", "resolved"),
+                          ("resolved", "resolved"), ("resolved", "unmatched")])
+        self.assertTrue(result["outcomes"][2]["selected_team_changed"])
+
     def test_comparison_report_pin_rejected_before_replay(self):
         with patch("database.inventory_routing_compare.compare_routing", side_effect=AssertionError):
             with self.assertRaisesRegex(ValueError, "independently retained pin"):
