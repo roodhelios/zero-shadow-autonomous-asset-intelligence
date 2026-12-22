@@ -9,6 +9,11 @@ not scan networks, contact cloud accounts, send tickets or perform remediation.
 Missing findings mean unassessed, not clean. Source and ownership claims remain
 unverified unless a particular workflow explicitly checks an enrolled claim.
 
+Try `python -m engine.demo_routing_review` for four temporary SQLite reviews:
+new ambiguity, removed ambiguity, a changed team with the same status, and no
+matching rule. The [routing walkthrough](docs/routing-preview.md) explains what
+these proposal outcomes do and do not establish.
+
 ## Try a complete local workflow
 
 From the repository root, on POSIX with Python 3.11 or newer:

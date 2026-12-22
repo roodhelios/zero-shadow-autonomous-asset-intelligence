@@ -6,6 +6,18 @@ would get a different proposal with the candidate directory. The preview first
 reproduces the assessment against its original saved export. It holds the reviewed
 tags fixed and compares the resolution from each directory.
 
+## Try four reproduced outcomes
+
+Run `python -m engine.demo_routing_review` with the standard library on POSIX.
+It retains one synthetic osquery assessment, then compares four separate
+directory pairs against it. Expect `routing_review_exercise_passed`, four
+reproduced reports and four rejected edits with new matching digests.
+The same-status case changes teams without changing the resolved status.
+No-matching-rule stays unresolved; a tied strongest rule stays ambiguous.
+These are separate comparisons, not a combined chronological history.
+Temporary evidence is discarded and no owner is accepted. Prepared with
+assistant support.
+
 ## Try it locally
 
 Run these commands from the repository root on POSIX with Python 3.11 or later.
