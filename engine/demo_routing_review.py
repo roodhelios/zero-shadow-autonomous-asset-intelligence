@@ -10,6 +10,7 @@ import tempfile
 
 from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
+from database.inventory_export_cli import export_inventory
 from database.inventory_routing_compare import compare_routing, render_verified_table
 from database.inventory_routing_preview import _render
 
@@ -66,11 +67,45 @@ def exercise():
                 pass
             else:
                 raise ValueError("edited report accepted")
+        asset_ids = sorted(item["asset"]["asset_id"] for item in export_inventory(discovery, export_data=export)["assets"])
+        if len(asset_ids) != 2:
+            raise ValueError("expected two fixture assets")
+        base = json.loads((EXAMPLES / "inventory-findings.jsonl").read_text())
+        findings = []
+        for index, asset_id in enumerate(asset_ids):
+            finding = dict(base["finding"], asset_id=asset_id, finding_id=f"routing-row-{index}")
+            findings.append(dict(base, finding=finding, asset_tags={"review_group": str(index)}))
+        finding_bytes = ("\n".join(json.dumps(row) for row in findings) + "\n").encode()
+        directory = json.loads(retained)
+        directory["rules"] = [dict(rule_id=f"row-{index}", team_id="cloud-platform",
+                                  match_tags={"review_group": str(index)}) for index in range(2)]
+        left = json.dumps(directory).encode()
+        directory["rules"][0]["team_id"] = "application-security"
+        directory["rules"].append(dict(directory["rules"][1], rule_id="row-1-tie",
+                                       team_id="application-security"))
+        right = json.dumps(directory).encode()
+        multi = root / "multi-assessment.sqlite"
+        retain_assessment(discovery, finding_bytes, left, multi, as_of=date(2026, 10, 23),
+            assessed_at=datetime(2026, 10, 23, 1, tzinfo=timezone.utc), export_data=export)
+        multi_saved = multi.read_bytes()
+        options = dict(database=multi, export=export, left=left, right=right,
+            expected_database_sha256=sha256(multi_saved).hexdigest(), expected_export_sha256=sha256(export).hexdigest(),
+            expected_left_sha256=sha256(left).hexdigest(), expected_right_sha256=sha256(right).hexdigest())
+        report = compare_routing(**options)
+        raw = _render(report).encode("ascii")
+        references = []
+        for ranked in (False, True):
+            table, _ = render_verified_table(raw, expected_report_sha256=sha256(raw).hexdigest(),
+                                             ambiguity_first=ranked, **options)
+            references.append([int(row["comparison_row"]) for row in csv.DictReader(StringIO(table))])
+        if references != [[1, 2], [2, 1]] or multi.read_bytes() != multi_saved:
+            raise ValueError("ranked rows lost original references or changed the assessment")
         if database.read_bytes() != saved:
             raise ValueError("retained assessment changed")
     return dict(status="routing_review_exercise_passed", outcomes=outcomes,
                 reports_reproduced=4, repinned_edits_rejected=4, assessment_unchanged=True,
-                ownership_accepted=False)
+                ownership_accepted=False, multi_asset_count=2,
+                default_row_references=references[0], ranked_row_references=references[1])
 
 
 if __name__ == "__main__":

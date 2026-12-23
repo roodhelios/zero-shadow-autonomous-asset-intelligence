@@ -15,6 +15,11 @@ reproduced reports and four rejected edits with new matching digests.
 The same-status case changes teams without changing the resolved status.
 No-matching-rule stays unresolved; a tied strongest rule stays ambiguous.
 These are separate comparisons, not a combined chronological history.
+The exercise then retains two distinct asset findings in a second assessment.
+One proposal changes the first asset's team; another introduces ambiguity for
+the second asset. The ordinary table has row references `[1, 2]`, while
+`--ambiguity-first` yields `[2, 1]`. References continue to point into the
+same reproduced report, so ranking never changes evidence identity.
 Temporary evidence is discarded and no owner is accepted. Prepared with
 assistant support.
 

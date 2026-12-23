@@ -314,6 +314,9 @@ class RoutingPreviewTests(unittest.TestCase):
         self.assertEqual(result["repinned_edits_rejected"], 4)
         self.assertTrue(result["assessment_unchanged"])
         self.assertFalse(result["ownership_accepted"])
+        self.assertEqual(result["multi_asset_count"], 2)
+        self.assertEqual(result["default_row_references"], [1, 2])
+        self.assertEqual(result["ranked_row_references"], [2, 1])
         self.assertEqual([(x["left"], x["right"]) for x in result["outcomes"]],
                          [("resolved", "ambiguous"), ("ambiguous", "resolved"),
                           ("resolved", "resolved"), ("resolved", "unmatched")])
