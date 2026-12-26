@@ -52,3 +52,7 @@ those linked records in SQLite. Its [private review table](assessment-review-tab
 shows dated priorities and unresolved routing without sending tickets. Next, define
 an explicit reviewed task-acceptance boundary before treating proposed team routing
 as consent or introducing a deployed scheduler action.
+The [task response workflow](task-review.md) now prepares one exact proposal and
+reproduces a supplied response against the complete retained assessment. It keeps
+reviewer statements separate from authenticated team consent. Team-authorized
+acceptance and revision history remain unfinished.
