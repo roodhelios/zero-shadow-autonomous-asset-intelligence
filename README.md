@@ -112,6 +112,12 @@ and [export a minimized review table](docs/routing-preview.md#review-a-minimized
 
 Use the [review CSV](docs/assessment-review-table.md) to sort priorities and unresolved
 routing across the inventory. Neither display accepts work or changes an asset.
+To ask for a structured response to one exact finding, try
+`python -m engine.demo_task_review`. The [task review guide](docs/task-review.md)
+prepares a private proposal packet after full assessment replay, then reproduces a
+separately pinned response against the same evidence. An unfinished template rejects.
+Even a supplied `accept_proposal` response does not establish authenticated team
+consent, accepted ownership or remediation. The original assessment stays unchanged.
 Keep actual evidence, reports, databases and private keys outside Git.
 
 ## Choose another saved-data workflow
