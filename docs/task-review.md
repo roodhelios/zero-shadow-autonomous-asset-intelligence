@@ -58,9 +58,28 @@ the complete dated queue, original-export/database digests and an unfinished
 unassessed assets cannot become tasks implicitly. The database stays unchanged.
 Keep the packet private because supplied proposal details can be sensitive.
 
-Retain the returned `packet_sha256` through your review process. Copy only the
-packet's `response_template` object into a separate private response JSON file.
-Set its `packet_sha256` to the selected packet pin, supply a bounded operational
+Retain the returned `packet_sha256` through your review process. To create a separate
+private response without copying a nested object or editing its binding by hand:
+
+```bash
+python -m database.inventory_task_review prepare-response /private/assessment.sqlite \
+  --export /private/original-osquery.json \
+  --expected-database-sha256 REVIEWED_DATABASE_SHA256 \
+  --as-of 2026-11-15 --finding EXACT_FINDING_ID \
+  --packet /private/task-packet.json --expected-packet-sha256 REVIEWED_PACKET_SHA256 \
+  --output /private/unfinished-response.json
+```
+
+The packet pin precedes parsing. The complete assessment and selected packet must
+reproduce before a new mode-0600 response is written. Its packet digest, finding
+and proposed team are filled from that reproduced selection. Decision stays
+`not_reviewed`, with empty reviewer and note fields; verification still rejects it.
+Success is `task_review_response_template_prepared` with `review_completed: false`.
+The returned template digest identifies unfinished bytes, not a completed review.
+No database, consent, assignment or journal changes. Existing output is preserved.
+Prepared with Codex assistance.
+
+Review the actual proposal before editing a private copy. Supply a bounded operational
 `reviewer_ref`, select one decision below and write a nonblank note of at most
 1024 characters. Preserve the version, review type, finding ID and proposed team.
 Use no credentials or unnecessary personal information. `not_reviewed` and the
