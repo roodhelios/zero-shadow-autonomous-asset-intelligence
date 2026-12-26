@@ -118,6 +118,9 @@ prepares a private proposal packet after full assessment replay, then reproduces
 separately pinned response against the same evidence. An unfinished template rejects.
 Even a supplied `accept_proposal` response does not establish authenticated team
 consent, accepted ownership or remediation. The original assessment stays unchanged.
+The guide's `prepare-response` command creates a private, still-unreviewed response
+after replaying the selected packet. It fills the binding without manual copying;
+it does not fill a reviewer, make a decision or establish team consent.
 Keep actual evidence, reports, databases and private keys outside Git.
 
 ## Choose another saved-data workflow

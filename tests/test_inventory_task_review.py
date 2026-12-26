@@ -195,5 +195,44 @@ class TaskReviewTests(unittest.TestCase):
         self.assertFalse(result['accepted_ownership'])
         self.assertFalse(result['remediation_performed'])
 
+    def test_prepare_response_cli_replays_packet_and_stays_unreviewed(self):
+        raw = self.packet(); output = self.root/'unfinished.json'
+        args = ['prepare-response', str(self.database), '--export', str(self.original),
+            '--expected-database-sha256', self.options['expected_database_sha256'],
+            '--as-of', '2026-11-15', '--finding', self.finding, '--packet', str(self.output),
+            '--expected-packet-sha256', digest(raw), '--output', str(output)]
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(review.main(args), 0)
+        result = json.loads(out.getvalue()); response = json.loads(output.read_bytes())
+        self.assertEqual(response['packet_sha256'], digest(raw))
+        self.assertEqual(response['decision'], 'not_reviewed')
+        self.assertEqual(response['reviewer_ref'], '')
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(result['review_completed']); self.assertFalse(result['accepted_ownership'])
+        with self.assertRaises(ValueError): self.verify(raw, output.read_bytes())
+        completed = response | dict(reviewer_ref='synthetic-reviewer', decision='needs_information',
+                                    note='Synthetic bookkeeping response, not team consent.')
+        self.assertEqual(self.verify(raw, review._render(completed))['supplied_decision'], 'needs_information')
+        saved = output.read_bytes()
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()): self.assertEqual(review.main(args), 2)
+        self.assertEqual(output.read_bytes(), saved)
+        self.assertEqual(self.database.read_bytes(), self.before)
+
+    def test_prepare_response_rejects_repinned_packet_and_stale_context_before_output(self):
+        raw = self.packet(); output = self.root/'unfinished'
+        changed = json.loads(raw); changed['total_finding_count'] += 1
+        changed = review._render(changed)
+        for data, options in [(changed, self.options),
+                (raw, self.options | dict(as_of=date(2026, 11, 16))),
+                (raw, self.options | dict(finding_id='missing'))]:
+            with self.assertRaises(ValueError):
+                review.prepare_response(self.database, self.original.read_bytes(), data, output,
+                    expected_packet_sha256=digest(data), **options)
+            self.assertFalse(output.exists())
+        with patch.object(review, '_json', side_effect=AssertionError('must not parse')):
+            with self.assertRaises(ValueError):
+                review.prepare_response(self.database, self.original.read_bytes(), raw, output,
+                    expected_packet_sha256='0'*64, **self.options)
+
 
 if __name__ == '__main__': unittest.main()

@@ -66,6 +66,23 @@ def prepare_packet(database, export_data, output, **options):
                 accepted_ownership=False, remediation_performed=False)
 
 
+def prepare_response(database, export_data, packet_data, output, *, expected_packet_sha256, **options):
+    """Prepare an unfinished response only after the entire selected packet replays."""
+    _match(packet_data, expected_packet_sha256, MAX_PACKET_BYTES)
+    packet = _json(packet_data)
+    expected = build_packet(database, export_data, **options)
+    if _render(packet) != _render(expected):
+        raise ValueError('complete selected proposal did not reproduce')
+    template = expected['response_template'] | dict(packet_sha256=expected_packet_sha256)
+    raw = _render(template)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise ValueError('response template exceeds bound')
+    _publish(Path(output), raw.decode('ascii'))
+    return dict(status='task_review_response_template_prepared', packet_sha256=expected_packet_sha256,
+        template_sha256=hashlib.sha256(raw).hexdigest(), review_completed=False,
+        team_consent_verified=False, accepted_ownership=False, remediation_performed=False)
+
+
 def verify_response(database, export_data, packet_data, response_data, *, expected_packet_sha256,
                     expected_response_sha256, expected_database_sha256, as_of, finding_id):
     # Both independent file pins precede parsing, selection and database replay.
@@ -98,7 +115,7 @@ def verify_response(database, export_data, packet_data, response_data, *, expect
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest='command', required=True)
-    for command in ('prepare', 'verify-response'):
+    for command in ('prepare', 'prepare-response', 'verify-response'):
         selected = commands.add_parser(command, allow_abbrev=False)
         selected.add_argument('database', type=Path)
         selected.add_argument('--export', type=Path, required=True)
@@ -106,6 +123,10 @@ def main(argv=None):
         selected.add_argument('--as-of', required=True)
         selected.add_argument('--finding', required=True)
         if command == 'prepare':
+            selected.add_argument('--output', type=Path, required=True)
+        elif command == 'prepare-response':
+            selected.add_argument('--packet', type=Path, required=True)
+            selected.add_argument('--expected-packet-sha256', required=True)
             selected.add_argument('--output', type=Path, required=True)
         else:
             selected.add_argument('--packet', type=Path, required=True)
@@ -118,6 +139,11 @@ def main(argv=None):
                        as_of=date.fromisoformat(args.as_of), finding_id=args.finding)
         if args.command == 'prepare':
             result = prepare_packet(args.database, _read(args.export), args.output, **options)
+        elif args.command == 'prepare-response':
+            packet = _read(args.packet)
+            _match(packet, args.expected_packet_sha256, MAX_PACKET_BYTES)
+            result = prepare_response(args.database, _read(args.export), packet, args.output,
+                expected_packet_sha256=args.expected_packet_sha256, **options)
         else:
             packet, response = _read(args.packet), _read(args.response)
             _match(packet, args.expected_packet_sha256, MAX_PACKET_BYTES)
