@@ -121,6 +121,11 @@ consent, accepted ownership or remediation. The original assessment stays unchan
 The guide's `prepare-response` command creates a private, still-unreviewed response
 after replaying the selected packet. It fills the binding without manual copying;
 it does not fill a reviewer, make a decision or establish team consent.
+For a separately enrolled team key, try `python -m database.inventory_task_authority demo`
+with the optional review dependencies. The [task authority walkthrough](docs/task-authority.md)
+binds an exact resolved-team packet and response to a recipient-selected key policy.
+It adds key authorization, while leaving human consent, durable acceptance and
+remediation unestablished.
 Keep actual evidence, reports, databases and private keys outside Git.
 
 ## Choose another saved-data workflow
