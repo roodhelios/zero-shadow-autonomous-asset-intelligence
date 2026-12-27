@@ -130,10 +130,13 @@ directories, local runtime and cooperative writers. Later changes can invalidate
 the selected bytes. This is current-model replay, not historical execution proof,
 trusted time, a sandbox or a hostile-writer guarantee.
 
-An omitted response remains unreviewed. No team identity, role authorization,
-freshness, signature enrollment or durable acceptance history is established.
-Next: define and independently validate a team-authorized acceptance policy and
-retained revision history before treating a response as consent or dispatching work.
+An omitted response remains unreviewed. This basic workflow establishes no team
+identity, role authorization, freshness, signature enrollment or durable acceptance
+history. For a separate scoped key check, use [task authority](task-authority.md).
+That workflow reproduces the same evidence under an independently selected team/key
+grant and explicit validity window. It still does not authenticate a human, establish
+team consent or retain accepted ownership. Durable revision history remains next
+before any dispatch or ownership-state change.
 
 ```bash
 python -m unittest tests.test_inventory_task_review -v
