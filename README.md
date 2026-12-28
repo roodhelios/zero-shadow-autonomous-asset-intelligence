@@ -122,7 +122,10 @@ The guide's `prepare-response` command creates a private, still-unreviewed respo
 after replaying the selected packet. It fills the binding without manual copying;
 it does not fill a reviewer, make a decision or establish team consent.
 For a separately enrolled team key, try `python -m database.inventory_task_authority demo`
-with the optional review dependencies. The [task authority walkthrough](docs/task-authority.md)
+with the optional review dependencies. A recipient can also use the read-only
+`python -m database.inventory_task_authority check --help` command to reproduce
+every field of a received attributed report against independently selected pins,
+policy and clock, without writing a second report. The [task authority walkthrough](docs/task-authority.md)
 binds an exact resolved-team packet and response to a recipient-selected key policy.
 It adds key authorization, while leaving human consent, durable acceptance and
 remediation unestablished.

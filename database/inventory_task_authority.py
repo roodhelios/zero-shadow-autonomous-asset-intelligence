@@ -123,18 +123,36 @@ def verify_response(database, export_data, packet_data, response_data, attestati
             'revocation, trusted time and latest response state remain outside this check. Replay during validity is possible.')
 
 
+def check_retained_review(database, export_data, packet_data, response_data, attestation_data,
+                          report_data, *, expected_report_sha256, **options):
+    """Reproduce every retained report field under independently selected evidence and clock."""
+    review._match(report_data, expected_report_sha256, 64*1024)
+    retained = _json(report_data, 64*1024)
+    expected = verify_response(database, export_data, packet_data, response_data, attestation_data, **options)
+    if review._render(retained) != review._render(expected):
+        raise ValueError('complete retained task authority review did not reproduce')
+    return dict(status='retained_task_authority_review_reproduced',
+        report_sha256=expected_report_sha256, enrolled_team_key_verified=True,
+        reviewer_identity_verified=False, team_consent_verified=False,
+        accepted_ownership=False, remediation_performed=False)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('demo', allow_abbrev=False)
-    for mode in ('sign', 'verify'):
+    for mode in ('sign', 'verify', 'check'):
         sub = commands.add_parser(mode, allow_abbrev=False)
         sub.add_argument('database', type=Path)
-        for name in ('export', 'packet', 'response', 'enrollment', 'output'):
+        for name in ('export', 'packet', 'response', 'enrollment'):
             sub.add_argument('--'+name, required=True, type=Path)
         for name in ('expected-database-sha256', 'expected-packet-sha256', 'expected-response-sha256',
                      'expected-enrollment-sha256', 'audience', 'at', 'as-of', 'finding'):
             sub.add_argument('--'+name, required=True)
+        if mode == 'check':
+            sub.add_argument('--report', type=Path, required=True)
+            sub.add_argument('--expected-report-sha256', required=True)
+        else: sub.add_argument('--output', type=Path, required=True)
         if mode == 'sign':
             sub.add_argument('--seed-file', type=Path, required=True)
             for name in ('key-id', 'issued-at', 'expires-at'): sub.add_argument('--'+name, required=True)
@@ -147,12 +165,15 @@ def main(argv=None):
             from engine.demo_task_authority import exercise
             result = exercise()
         else:
+            if args.command == 'check':
+                retained = _file(args.report, 64*1024)
+                review._match(retained, args.expected_report_sha256, 64*1024)
             enrollment = _file(args.enrollment, MAX_ENROLLMENT_BYTES)
             review._match(enrollment, args.expected_enrollment_sha256, MAX_ENROLLMENT_BYTES)
             packet, response = _file(args.packet, review.MAX_PACKET_BYTES), _file(args.response, review.MAX_RESPONSE_BYTES)
             review._match(packet, args.expected_packet_sha256, review.MAX_PACKET_BYTES)
             review._match(response, args.expected_response_sha256, review.MAX_RESPONSE_BYTES)
-            if args.command == 'verify':
+            if args.command in ('verify', 'check'):
                 attestation = _file(args.attestation, MAX_ATTESTATION_BYTES)
                 review._match(attestation, args.expected_attestation_sha256, MAX_ATTESTATION_BYTES)
                 key_id = _json(attestation, MAX_ATTESTATION_BYTES)['key_id']
@@ -166,6 +187,11 @@ def main(argv=None):
                 expected_packet_sha256=args.expected_packet_sha256, expected_response_sha256=args.expected_response_sha256,
                 finding_id=args.finding, as_of=date.fromisoformat(args.as_of), enrollment_data=enrollment,
                 expected_enrollment_sha256=args.expected_enrollment_sha256, audience=args.audience, at=args.at)
+            if args.command == 'check':
+                result = check_retained_review(args.database, export, packet, response, attestation, retained,
+                    expected_report_sha256=args.expected_report_sha256,
+                    expected_attestation_sha256=args.expected_attestation_sha256, **options)
+                print(json.dumps(result, sort_keys=True)); return 0
             if args.command == 'sign':
                 value = sign_response(args.database, export, packet, response, **options, key_id=args.key_id,
                     seed=_file(args.seed_file, 32, private=True), issued_at=args.issued_at, expires_at=args.expires_at)
@@ -180,7 +206,7 @@ def main(argv=None):
             result = dict(status=status, output_sha256=digest(raw),
                 reviewer_identity_verified=False, team_consent_verified=False,
                 accepted_ownership=False, remediation_performed=False)
-            if args.command == 'verify': result['enrolled_team_key_verified'] = True
+            if args.command in ('verify', 'check'): result['enrolled_team_key_verified'] = True
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError, UnicodeError, RecursionError, OverflowError):
         print('error: task authority did not verify; check private evidence, policy, key, clock and selections', file=sys.stderr)
         return 2
