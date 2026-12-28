@@ -124,6 +124,26 @@ class TaskAuthorityTests(unittest.TestCase):
             expected_enrollment_sha256=authority.digest(raw))
         with self.assertRaises(ValueError): self.sign()
 
+    def test_retained_report_reproduces_all_fields_and_rejects_repinned_edits(self):
+        signed=review._render(self.sign()); raw=review._render(self.verify(signed))
+        def check(data, **changes):
+            return authority.check_retained_review(self.database,self.original.read_bytes(),
+                self.packet_data,self.response_data,signed,data,expected_report_sha256=authority.digest(data),
+                **(self.shared | dict(expected_attestation_sha256=authority.digest(signed)) | changes))
+        result=check(raw)
+        self.assertEqual(result['status'],'retained_task_authority_review_reproduced')
+        self.assertFalse(result['accepted_ownership'])
+        for key,value in [('accepted_ownership',True),('supplied_response',{}),
+                          ('verified_at_selected_clock','2026-12-27T09:01:00Z'),('extra','ignored')]:
+            edited=json.loads(raw);edited[key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):check(review._render(edited))
+        with self.assertRaises(ValueError):check(raw,at='2026-12-27T09:01:00Z')
+        with self.assertRaises(ValueError):check(raw,at='2026-12-27T10:00:00Z')
+        with patch.object(authority,'verify_response',side_effect=AssertionError('must not replay')):
+            with self.assertRaises(ValueError):
+                authority.check_retained_review(None,b'',b'',b'',b'',raw,expected_report_sha256='0'*64)
+        self.assertEqual(self.database.read_bytes(),self.before)
+
     def test_real_cli_private_publication_and_redacted_errors(self):
         seed = self.root/'seed'; seed.write_bytes(self.signer.encode()); seed.chmod(0o600)
         response = self.root/'response.json'; response.write_bytes(self.response_data)
@@ -145,6 +165,17 @@ class TaskAuthorityTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as out:
             self.assertEqual(authority.main(args), 0)
         receipt = json.loads(out.getvalue()); self.assertTrue(receipt['enrolled_team_key_verified'])
+        before_files={p.name:p.read_bytes() for p in self.root.iterdir() if p.is_file()}
+        check=['check',*common,'--attestation',str(attestation),
+            '--expected-attestation-sha256',authority.digest(attestation.read_bytes()),
+            '--report',str(output),'--expected-report-sha256',authority.digest(output.read_bytes())]
+        with redirect_stdout(StringIO()) as checked:
+            self.assertEqual(authority.main(check),0)
+        self.assertEqual(json.loads(checked.getvalue())['status'],'retained_task_authority_review_reproduced')
+        self.assertEqual({p.name:p.read_bytes() for p in self.root.iterdir() if p.is_file()},before_files)
+        for private in ('synthetic-reviewer',self.finding,str(self.root)):
+            self.assertNotIn(private,checked.getvalue())
+
         for private in ('synthetic-reviewer', self.finding, str(self.root)):
             self.assertNotIn(private, out.getvalue())
         for path in (attestation, output): self.assertEqual(path.stat().st_mode & 0o777, 0o600)

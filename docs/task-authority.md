@@ -157,3 +157,41 @@ is committed.
 ```bash
 python -m unittest tests.test_inventory_task_authority tests.test_inventory_task_review -v
 ```
+
+## Reproduce a received attributed report
+
+A digest match alone does not establish that a received report reflects the
+selected evidence. Use the read-only `check` command with the same evidence,
+selection and clock arguments used for verification:
+
+```bash
+python -m database.inventory_task_authority check assessment.sqlite \
+  --export original.json --packet task-packet.json --response task-response.json \
+  --enrollment task-authority.json --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
+  --expected-database-sha256 "$DATABASE_PIN" --expected-packet-sha256 "$PACKET_PIN" \
+  --expected-response-sha256 "$RESPONSE_PIN" --finding "$FINDING_ID" --as-of "$REVIEW_DATE" \
+  --audience inventory-recipient --at "$CURRENT_UTC" --attestation task-attestation.json \
+  --expected-attestation-sha256 "$ATTESTATION_PIN" \
+  --report attributed-task-response.json --expected-report-sha256 "$REVIEWED_REPORT_PIN"
+```
+
+For example, from the retained-file command above, change the subcommand `verify`
+to `check`, keep the database, export, packet, response, enrollment, attestation,
+all independent pins, audience, finding, `--as-of` and `--at`, and use the two report
+arguments above. No seed or output destination is accepted. Retain the report pin
+through an independent review channel, not an adjacent untrusted digest file.
+
+Expect `retained_task_authority_review_reproduced`, the report digest, a true
+enrolled-key flag and false human identity, consent, ownership and remediation
+flags. The command pins the received report before parsing, rechecks the enrolled
+signature and selected validity, reproduces the original assessment and response,
+then compares every report field. Repinned edited flags, notes, fields or selected
+clock values reject. Stdout excludes notes, paths, key IDs and finding identifiers.
+No files or database rows are written. Errors return 2 with the existing fixed
+diagnostic. All original size, no-follow read and storage assumptions still apply.
+
+This is exact reproduction at the independently selected clock. A different clock
+requires a newly generated report, even while the signature remains valid. It does
+not establish present freshness, latest policy, trusted time, one-time use or a
+recipient-local history. Those remain separate unfinished milestones. Prepared
+with Codex assistance and synthetic native SQLite/Ed25519 tests.
