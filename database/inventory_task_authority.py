@@ -141,7 +141,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('demo', allow_abbrev=False)
-    for mode in ('sign', 'verify', 'check'):
+    for mode in ('sign', 'verify', 'check', 'record'):
         sub = commands.add_parser(mode, allow_abbrev=False)
         sub.add_argument('database', type=Path)
         for name in ('export', 'packet', 'response', 'enrollment'):
@@ -149,9 +149,13 @@ def main(argv=None):
         for name in ('expected-database-sha256', 'expected-packet-sha256', 'expected-response-sha256',
                      'expected-enrollment-sha256', 'audience', 'at', 'as-of', 'finding'):
             sub.add_argument('--'+name, required=True)
-        if mode == 'check':
+        if mode in ('check', 'record'):
             sub.add_argument('--report', type=Path, required=True)
             sub.add_argument('--expected-report-sha256', required=True)
+            if mode == 'record':
+                sub.add_argument('--journal', type=Path, required=True)
+                sub.add_argument('--expected-journal-id', required=True)
+                sub.add_argument('--expected-head-sha256', required=True)
         else: sub.add_argument('--output', type=Path, required=True)
         if mode == 'sign':
             sub.add_argument('--seed-file', type=Path, required=True)
@@ -165,7 +169,7 @@ def main(argv=None):
             from engine.demo_task_authority import exercise
             result = exercise()
         else:
-            if args.command == 'check':
+            if args.command in ('check', 'record'):
                 retained = _file(args.report, 64*1024)
                 review._match(retained, args.expected_report_sha256, 64*1024)
             enrollment = _file(args.enrollment, MAX_ENROLLMENT_BYTES)
@@ -173,7 +177,7 @@ def main(argv=None):
             packet, response = _file(args.packet, review.MAX_PACKET_BYTES), _file(args.response, review.MAX_RESPONSE_BYTES)
             review._match(packet, args.expected_packet_sha256, review.MAX_PACKET_BYTES)
             review._match(response, args.expected_response_sha256, review.MAX_RESPONSE_BYTES)
-            if args.command in ('verify', 'check'):
+            if args.command in ('verify', 'check', 'record'):
                 attestation = _file(args.attestation, MAX_ATTESTATION_BYTES)
                 review._match(attestation, args.expected_attestation_sha256, MAX_ATTESTATION_BYTES)
                 key_id = _json(attestation, MAX_ATTESTATION_BYTES)['key_id']
@@ -187,7 +191,14 @@ def main(argv=None):
                 expected_packet_sha256=args.expected_packet_sha256, expected_response_sha256=args.expected_response_sha256,
                 finding_id=args.finding, as_of=date.fromisoformat(args.as_of), enrollment_data=enrollment,
                 expected_enrollment_sha256=args.expected_enrollment_sha256, audience=args.audience, at=args.at)
-            if args.command == 'check':
+            if args.command in ('check', 'record'):
+                if args.command == 'record':
+                    from database.inventory_response_history import retain_review
+                    result = retain_review(args.journal,args.database,export,packet,response,attestation,retained,
+                        expected_journal_id=args.expected_journal_id,expected_head_sha256=args.expected_head_sha256,
+                        expected_report_sha256=args.expected_report_sha256,
+                        expected_attestation_sha256=args.expected_attestation_sha256,**options)
+                    print(json.dumps(result,sort_keys=True));return 0
                 result = check_retained_review(args.database, export, packet, response, attestation, retained,
                     expected_report_sha256=args.expected_report_sha256,
                     expected_attestation_sha256=args.expected_attestation_sha256, **options)
@@ -206,7 +217,7 @@ def main(argv=None):
             result = dict(status=status, output_sha256=digest(raw),
                 reviewer_identity_verified=False, team_consent_verified=False,
                 accepted_ownership=False, remediation_performed=False)
-            if args.command in ('verify', 'check'): result['enrolled_team_key_verified'] = True
+            if args.command in ('verify', 'check', 'record'): result['enrolled_team_key_verified'] = True
     except (OSError, ValueError, TypeError, KeyError, sqlite3.DatabaseError, UnicodeError, RecursionError, OverflowError):
         print('error: task authority did not verify; check private evidence, policy, key, clock and selections', file=sys.stderr)
         return 2

@@ -1,0 +1,131 @@
+# Retain a recipient-local task response review history
+
+The task authority check reproduces an attributed response but does not remember
+which exact reviews a recipient retained. This separate private SQLite journal
+records fully reproduced reports in order. It is review history, not an assignment,
+accepted ownership, task consumption, human consent or remediation state.
+Prepared with Codex assistance and synthetic local fixtures.
+
+## Try the complete temporary workflow
+
+Use Python 3.11+ on POSIX and the existing optional review dependency:
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-review.txt
+python -m database.inventory_response_history demo
+```
+
+Expect `response_history_exercise_passed`, `event_count: 1`,
+`exact_retry_recovered: true` and `complete_history_reproduced: true`. The exercise
+creates a native SQLite assessment and random ephemeral Ed25519 key, signs and
+reproduces a response, initializes a separate journal through its file command,
+then records through the task-authority file command. Repeating the same original
+predecessor selection recovers the committed receipt without adding another row.
+The assessment bytes stay unchanged. All files are temporary; accepted ownership
+and remediation stay false. No service, cloud account, external target or live key
+is involved. The fixture's selected clock is explicit, not a claim about today's policy.
+
+## Initialize and select a journal independently
+
+Keep the journal outside Git in a trusted private directory:
+
+```bash
+python -m database.inventory_response_history initialize /private/responses.sqlite \
+  --audience inventory-recipient
+```
+
+Retain the returned random `journal_id` and empty `head_sha256` through an
+independent trusted selection process. Do not trust an adjacent sender-supplied
+identity/head file as proof of the intended journal or latest state. Initialization
+creates a new owned mode-0600 file exclusively and never replaces an existing file.
+Its audience must match the enrolled report's independently selected audience.
+Copies retain the same identity; a random ID does not authenticate storage or prove
+that only one copy exists.
+
+## Record the fully reproduced report
+
+First follow [task authority](task-authority.md) to select exact originals, policy,
+attestation, report and their pins. With the same assessment date and selected UTC
+clock used to create that report, run:
+
+```bash
+python -m database.inventory_task_authority record assessment.sqlite \
+  --export original.json --packet task-packet.json --response task-response.json \
+  --enrollment task-authority.json --expected-enrollment-sha256 "$ENROLLMENT_PIN" \
+  --expected-database-sha256 "$DATABASE_PIN" --expected-packet-sha256 "$PACKET_PIN" \
+  --expected-response-sha256 "$RESPONSE_PIN" --finding "$FINDING_ID" --as-of "$REVIEW_DATE" \
+  --audience inventory-recipient --at "$SELECTED_UTC" --attestation task-attestation.json \
+  --expected-attestation-sha256 "$ATTESTATION_PIN" \
+  --report attributed-task-response.json --expected-report-sha256 "$REPORT_PIN" \
+  --journal /private/responses.sqlite --expected-journal-id "$JOURNAL_ID" \
+  --expected-head-sha256 "$PREDECESSOR_HEAD"
+```
+
+Every report field, original assessment/response and enrolled signature must
+reproduce before opening the journal. A changed body, revoked selected policy or
+expired selected clock fails before history access. Within a native SQLite write
+transaction, the full existing ordered history and journal identity are checked,
+then the exact predecessor must match before adding one row. Distinct concurrent
+reports under the same predecessor have one local winner. A conflict requires
+reviewing the retained state, not automatically adopting an unknown head.
+
+Retain the returned `head_sha256` after commit. Subsequent reports require that
+head as predecessor. Stdout contains journal ID, head, event count and explicit
+limitations, not report notes, finding IDs, key IDs or paths. The database retains
+full report bytes, which can contain sensitive source and reviewer claims. Keep
+it private. A later review appends history; it does not supersede a prior response
+as authoritative or accept its proposal. Exact report bytes define retry identity.
+
+## Recover a lost receipt and inspect a selected history
+
+If commit succeeded but receipt delivery failed, repeat the exact `record` command
+with the same report, all originals, policy, clock and original predecessor. If
+that exact report is the last event with the selected predecessor, the command
+reverifies it and returns the existing head with `exact_retry_recovered: true`.
+It adds no row. A report earlier in history, unrelated advancement or altered
+selection rejects. This repairs lost acknowledgement; it does not restore a lost
+database or infer a new trusted head. Preserve backups and independent pins.
+
+To reproduce the complete logical history against a separately retained head:
+
+```bash
+python -m database.inventory_response_history inspect /private/responses.sqlite \
+  --audience inventory-recipient --expected-journal-id "$JOURNAL_ID" \
+  --expected-head-sha256 "$RETAINED_HEAD"
+```
+
+This reads all ordered rows in one snapshot, checking exact schema/identity,
+sequence, predecessor links and report/event digests. A removed tail or changed
+report rejects relative to the selected head. An older valid copy still passes
+an older pin. Historical signatures and source evidence are not reverified by
+inspection (`historical_signatures_reverified: false`); recording a new event
+rechecks only its selected report. Global latest state stays unverified.
+
+## Bounds and storage assumptions
+
+The journal accepts at most 1,000 reports of at most 64 KiB each, in a database
+bounded to 80 MiB. Exact ordinary table definitions are required; extra views,
+triggers or application tables reject. Reads require an owned private single-link
+regular file. Final symlinks and pre-existing WAL/SHM/journal sidecars reject;
+close other writers before selection and retry transient contention after they
+close. SQLite serializes accepted updates, but no fairness or global coordinator
+is claimed. The assessment database and journal are separate formats/stores.
+
+Transactions use rollback journaling and FULL synchronous mode. This is not a
+power-loss, hostile-filesystem or backup guarantee. Trust parent directories,
+SQLite/runtime and cooperative local processes. Copies, stale pin distribution,
+compromised policy selection and untrusted clocks remain outside local replay.
+No external revocation service is queried. Removal of secrets would not revoke
+credentials or erase history. No custom cryptographic algorithm is introduced.
+
+Validation:
+
+```bash
+python -m unittest tests.test_inventory_response_history \
+  tests.test_inventory_task_authority tests.test_inventory_task_review -v
+```
+
+Next: design independently enrolled checkpoint delivery and explicit backup
+recovery before introducing operational acceptance or cross-recipient state.

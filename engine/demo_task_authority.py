@@ -14,7 +14,7 @@ from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
 
 
-def exercise():
+def exercise(*, retain_history=False):
     signer = authority._crypto()[0].generate()
     examples = Path(__file__).resolve().parents[1]/'examples'
     original = examples/'osquery-system-info-expanded.json'; export = original.read_bytes()
@@ -72,7 +72,35 @@ def exercise():
             pass
         else:
             raise ValueError('revoked key accepted')
+        if retain_history:
+            from database import inventory_response_history as history
+            journal=root/'history.sqlite'
+            with redirect_stdout(StringIO()) as output:
+                code=history.main(['initialize',str(journal),'--audience','fixture-recipient'])
+            if code != 0:raise ValueError('history initialization failed')
+            selected=json.loads(output.getvalue())
+            record=['record',*common,'--attestation',str(signed),
+                '--expected-attestation-sha256',authority.digest(signed.read_bytes()),
+                '--report',str(checked),'--expected-report-sha256',authority.digest(checked.read_bytes()),
+                '--journal',str(journal),'--expected-journal-id',selected['journal_id'],
+                '--expected-head-sha256',selected['head_sha256']]
+            with redirect_stdout(StringIO()) as output:
+                code=authority.main(record)
+            if code != 0:raise ValueError('history recording failed')
+            first=json.loads(output.getvalue())
+            with redirect_stdout(StringIO()) as output:
+                code=authority.main(record)
+            recovered=json.loads(output.getvalue())
+            if code != 0 or not recovered['exact_retry_recovered'] or recovered['head_sha256'] != first['head_sha256']:
+                raise ValueError('exact history receipt recovery failed')
+            inspected=history.inspect(journal,expected_journal_id=selected['journal_id'],
+                expected_head_sha256=first['head_sha256'],audience='fixture-recipient')
+            if inspected['event_count'] != 1:raise ValueError('history replay count differs')
         if database.read_bytes() != before: raise ValueError('assessment changed')
+    if retain_history:
+        return dict(status='response_history_exercise_passed',event_count=1,exact_retry_recovered=True,
+            complete_history_reproduced=True,assessment_unchanged=True,native_sqlite=True,native_ed25519=True,
+            accepted_ownership=False,remediation_performed=False,artifacts_retained=False)
     return dict(status='task_authority_exercise_passed', enrolled_team_key_verified=True,
         supplied_decision='accept_proposal', revoked_key='rejected', assessment_unchanged=True,
         native_sqlite=True, native_ed25519=True, reviewer_identity_verified=False,

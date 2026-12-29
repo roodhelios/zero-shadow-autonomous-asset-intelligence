@@ -129,6 +129,11 @@ policy and clock, without writing a second report. The [task authority walkthrou
 binds an exact resolved-team packet and response to a recipient-selected key policy.
 It adds key authorization, while leaving human consent, durable acceptance and
 remediation unestablished.
+To retain that review history locally, run
+`python -m database.inventory_response_history demo`. The
+[recipient history guide](docs/response-history.md) covers ordered private SQLite
+records, independent predecessor selection and exact lost-receipt recovery.
+This records review claims, not accepted ownership or remediation.
 Keep actual evidence, reports, databases and private keys outside Git.
 
 ## Choose another saved-data workflow
