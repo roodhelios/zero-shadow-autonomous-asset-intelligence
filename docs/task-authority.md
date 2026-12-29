@@ -195,3 +195,8 @@ requires a newly generated report, even while the signature remains valid. It do
 not establish present freshness, latest policy, trusted time, one-time use or a
 recipient-local history. Those remain separate unfinished milestones. Prepared
 with Codex assistance and synthetic native SQLite/Ed25519 tests.
+
+A separate [recipient-local review journal](response-history.md) now retains fully
+reproduced reports with an independently selected predecessor and exact retry
+recovery. This base check remains read-only, and neither workflow accepts ownership
+or establishes latest global policy, human consent or task consumption.
