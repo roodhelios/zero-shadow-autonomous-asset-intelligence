@@ -103,6 +103,44 @@ an older pin. Historical signatures and source evidence are not reverified by
 inspection (`historical_signatures_reverified: false`); recording a new event
 rechecks only its selected report. Global latest state stays unverified.
 
+## Back up and restore a closed selected history
+
+Close all writers first. Select the journal ID, audience and logical head independently:
+
+```bash
+python -m database.inventory_response_history backup /private/responses.sqlite \
+  --audience inventory-recipient --expected-journal-id "$JOURNAL_ID" \
+  --expected-head-sha256 "$RETAINED_HEAD" --output /private/new-backup.sqlite
+```
+
+Retain the returned `backup_sha256` separately from the file. To restore into a new
+path, without replacing either an existing journal or the selected backup:
+
+```bash
+python -m database.inventory_response_history restore /private/new-backup.sqlite \
+  --expected-backup-sha256 "$BACKUP_PIN" --audience inventory-recipient \
+  --expected-journal-id "$JOURNAL_ID" --expected-head-sha256 "$RETAINED_HEAD" \
+  --output /private/restored-responses.sqlite
+```
+
+Both commands copy bounded exact closed database bytes into a private temporary
+file and reproduce its complete schema, identity, audience and logical history
+before exclusive publication. Restore checks the independent byte pin before
+opening the staged database. Existing destinations reject. The source is unchanged;
+the new file is mode 0600 and retains the same journal ID. Successful receipts omit
+paths and report contents. Failures use the existing fixed diagnostic and exit 2.
+
+After restore, `inspect` and normal independently verified `record` commands work
+against the selected head. This is a copy, not a new identity or exclusive writer.
+Copies can diverge. An older backup still passes its older head; selecting an older
+pin does not establish latest state. `backup_latest_verified` and historical
+signature reverification remain false. Keep complete database copies private: they
+are neither sanitized reports nor encrypted backups. This is not live-writer backup,
+automatic replacement/reconciliation, source authentication, independently enrolled
+checkpoint delivery, power-loss durability or operational acceptance. Trust private
+parent directories, the SQLite parser/runtime and cooperative local processes.
+Prepared with Codex assistance and native SQLite fixture validation.
+
 ## Bounds and storage assumptions
 
 The journal accepts at most 1,000 reports of at most 64 KiB each, in a database
@@ -127,5 +165,5 @@ python -m unittest tests.test_inventory_response_history \
   tests.test_inventory_task_authority tests.test_inventory_task_review -v
 ```
 
-Next: design independently enrolled checkpoint delivery and explicit backup
-recovery before introducing operational acceptance or cross-recipient state.
+Next: design independently enrolled checkpoint delivery and separately reviewed
+recovery selection before introducing operational acceptance or cross-recipient state.

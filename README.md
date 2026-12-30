@@ -133,6 +133,9 @@ To retain that review history locally, run
 `python -m database.inventory_response_history demo`. The
 [recipient history guide](docs/response-history.md) covers ordered private SQLite
 records, independent predecessor selection and exact lost-receipt recovery.
+Its [closed backup and restore commands](docs/response-history.md#back-up-and-restore-a-closed-selected-history)
+preserve exact database bytes and the selected logical head at a new private path.
+They leave existing stores unchanged and do not establish globally latest state.
 This records review claims, not accepted ownership or remediation.
 Keep actual evidence, reports, databases and private keys outside Git.
 
