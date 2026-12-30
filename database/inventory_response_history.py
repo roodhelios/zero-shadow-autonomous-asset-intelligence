@@ -9,6 +9,7 @@ import re
 import sqlite3
 import stat
 import sys
+import tempfile
 import uuid
 
 from database import inventory_task_authority as authority
@@ -163,22 +164,63 @@ def retain_review(path, database, export_data, packet_data, response_data, attes
         return _receipt(expected_journal_id,new_head,len(rows)+1)
 
 
+def copy_history(path, output, *, expected_backup_sha256=None, **selection):
+    """Copy a closed selected history, then verify the private staged copy before publication."""
+    if expected_backup_sha256 is not None: _pin(expected_backup_sha256)
+    source = _file(path)
+    with os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or
+                stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+            raise ValueError('private regular history required')
+        raw = stream.read(MAX_DATABASE_BYTES+1)
+    if len(raw) != info.st_size or len(raw) > MAX_DATABASE_BYTES:
+        raise ValueError('closed bounded history required')
+    digest = authority.digest(raw)
+    if expected_backup_sha256 is not None and digest != expected_backup_sha256:
+        raise ValueError('backup differs from independent byte pin')
+    output = Path(output).absolute()
+    for suffix in ('-wal', '-shm', '-journal'):
+        sidecar = Path(str(output)+suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            raise ValueError('new destination must have no SQLite sidecars')
+    descriptor, name = tempfile.mkstemp(prefix='.response-history-', dir=output.parent)
+    stage = Path(name)
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(raw)
+        result = inspect(stage, **selection)
+        os.link(stage, output)
+    finally:
+        stage.unlink(missing_ok=True)
+    return dict(result, status='response_history_backup_restored' if expected_backup_sha256 is not None
+                else 'response_history_backup_created', backup_sha256=digest,
+                backup_latest_verified=False)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     commands = parser.add_subparsers(dest='command',required=True)
     commands.add_parser('demo',allow_abbrev=False)
-    for name in ('initialize','inspect'):
+    for name in ('initialize','inspect','backup','restore'):
         sub = commands.add_parser(name,allow_abbrev=False)
         sub.add_argument('journal',type=Path);sub.add_argument('--audience',required=True)
-        if name == 'inspect':
+        if name != 'initialize':
             sub.add_argument('--expected-journal-id',required=True)
             sub.add_argument('--expected-head-sha256',required=True)
+        if name in ('backup','restore'):sub.add_argument('--output',type=Path,required=True)
+        if name == 'restore':sub.add_argument('--expected-backup-sha256',required=True)
     args=parser.parse_args(argv)
     try:
         if args.command == 'demo':
             from engine.demo_task_authority import exercise
             result=exercise(retain_history=True)
         elif args.command == 'initialize':result=initialize(args.journal,audience=args.audience)
+        elif args.command in ('backup','restore'):
+            result=copy_history(args.journal,args.output,
+                expected_backup_sha256=args.expected_backup_sha256 if args.command == 'restore' else None,
+                expected_journal_id=args.expected_journal_id,
+                expected_head_sha256=args.expected_head_sha256,audience=args.audience)
         else:result=inspect(args.journal,expected_journal_id=args.expected_journal_id,
                            expected_head_sha256=args.expected_head_sha256,audience=args.audience)
     except (OSError,ValueError,TypeError,KeyError,sqlite3.DatabaseError,UnicodeError,RecursionError,OverflowError):

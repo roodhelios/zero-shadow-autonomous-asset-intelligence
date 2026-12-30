@@ -62,6 +62,67 @@ class ResponseHistoryTests(unittest.TestCase):
             self.assertFalse(retained[key])
         self.assertEqual(self.database.read_bytes(),self.before)
 
+    def test_closed_backup_restore_and_resumed_native_history(self):
+        first=self.retain(); original=self.journal.read_bytes()
+        selection=dict(expected_journal_id=self.selected['journal_id'],
+            expected_head_sha256=first['head_sha256'],audience='fixture-recipient')
+        backup=self.root/'backup.sqlite';restored=self.root/'restored.sqlite'
+        made=history.copy_history(self.journal,backup,**selection)
+        self.assertEqual(backup.read_bytes(),original)
+        receipt=history.copy_history(backup,restored,expected_backup_sha256=made['backup_sha256'],**selection)
+        self.assertEqual(receipt['status'],'response_history_backup_restored')
+        self.assertEqual(restored.stat().st_mode&0o777,0o600)
+        self.assertEqual(restored.read_bytes(),original)
+        self.assertFalse(receipt['backup_latest_verified'])
+        self.journal=restored
+        second=self.retain(self.package('decline_proposal'),head=first['head_sha256'])
+        self.assertEqual(second['event_count'],2)
+        self.assertEqual(backup.read_bytes(),original)
+        with self.assertRaises(ValueError):history.inspect(backup,**(selection|dict(expected_head_sha256=second['head_sha256'])))
+
+    def test_backup_pins_schema_identity_and_existing_outputs_fail_without_publication(self):
+        selection=dict(expected_journal_id=self.selected['journal_id'],
+            expected_head_sha256=self.selected['head_sha256'],audience='fixture-recipient')
+        output=self.root/'copy.sqlite'
+        for changed in [dict(expected_head_sha256='0'*64),dict(audience='wrong-audience'),
+                        dict(expected_journal_id=str(uuid.uuid4()))]:
+            with self.assertRaises(ValueError):history.copy_history(self.journal,output,**(selection|changed))
+            self.assertFalse(output.exists())
+        with patch.object(history,'inspect',side_effect=AssertionError('pin must precede SQLite parse')):
+            with self.assertRaises(ValueError):history.copy_history(self.journal,output,expected_backup_sha256='0'*64,**selection)
+        output.write_bytes(b'preserve-existing')
+        with self.assertRaises(FileExistsError):history.copy_history(self.journal,output,**selection)
+        self.assertEqual(output.read_bytes(),b'preserve-existing')
+        self.assertEqual(list(self.root.glob('.response-history-*')),[])
+
+    def test_backup_rejects_unsafe_source_destination_sidecars_and_extra_schema(self):
+        selection=dict(expected_journal_id=self.selected['journal_id'],
+            expected_head_sha256=self.selected['head_sha256'],audience='fixture-recipient')
+        output=self.root/'backup.sqlite';sidecar=self.root/'backup.sqlite-journal'
+        sidecar.write_bytes(b'preserve-sidecar')
+        with self.assertRaises(ValueError):history.copy_history(self.journal,output,**selection)
+        self.assertEqual(sidecar.read_bytes(),b'preserve-sidecar');self.assertFalse(output.exists())
+        sidecar.unlink();self.journal.chmod(0o644)
+        with self.assertRaises(ValueError):history.copy_history(self.journal,output,**selection)
+        self.journal.chmod(0o600)
+        with sqlite3.connect(self.journal) as connection:connection.execute('CREATE TABLE unexpected(value TEXT)')
+        with self.assertRaises(ValueError):history.copy_history(self.journal,output,**selection)
+        self.assertFalse(output.exists());self.assertEqual(list(self.root.glob('.response-history-*')),[])
+
+    def test_backup_and_restore_actual_cli_leave_source_unchanged(self):
+        output=self.root/'backup.sqlite';restored=self.root/'restored.sqlite';original=self.journal.read_bytes()
+        flags=['--audience','fixture-recipient','--expected-journal-id',self.selected['journal_id'],
+               '--expected-head-sha256',self.selected['head_sha256']]
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(history.main(['backup',str(self.journal),'--output',str(output),*flags]),0)
+        receipt=json.loads(out.getvalue())
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(history.main(['restore',str(output),'--output',str(restored),
+                '--expected-backup-sha256',receipt['backup_sha256'],*flags]),0)
+        self.assertNotIn(str(self.root),out.getvalue())
+        self.assertEqual(self.journal.read_bytes(),original)
+        self.assertEqual(restored.read_bytes(),original)
+
     def test_ordered_successor_and_stale_predecessor_rejection(self):
         first=self.retain(); second=self.retain(self.package('decline_proposal'),head=first['head_sha256'])
         self.assertEqual(second['event_count'],2)
