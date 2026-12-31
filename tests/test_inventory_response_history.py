@@ -62,6 +62,22 @@ class ResponseHistoryTests(unittest.TestCase):
             self.assertFalse(retained[key])
         self.assertEqual(self.database.read_bytes(),self.before)
 
+    def test_recovery_demo_removes_original_restores_and_records_verified_successor(self):
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(history.main(['recovery-demo']),0)
+        result=json.loads(output.getvalue())
+        self.assertEqual(result['status'],'response_history_recovery_exercise_passed')
+        self.assertEqual((result['backup_event_count'],result['restored_event_count']),(1,2))
+        for name in ('original_journal_removed','wrong_backup_pin_rejected','exact_bytes_restored',
+                     'verified_successor_recorded','backup_unchanged','older_backup_rejects_newer_head',
+                     'older_backup_accepts_older_head','assessment_unchanged'):
+            self.assertTrue(result[name])
+        for name in ('latest_global_state_verified','historical_signatures_reverified',
+                     'accepted_ownership','remediation_performed','artifacts_retained'):
+            self.assertFalse(result[name])
+        for private in ('journal_id','head_sha256','fixture-team-key','task-authority-demo-'):
+            self.assertNotIn(private,output.getvalue())
+
     def test_closed_backup_restore_and_resumed_native_history(self):
         first=self.retain(); original=self.journal.read_bytes()
         selection=dict(expected_journal_id=self.selected['journal_id'],

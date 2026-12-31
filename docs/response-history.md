@@ -105,6 +105,25 @@ rechecks only its selected report. Global latest state stays unverified.
 
 ## Back up and restore a closed selected history
 
+To exercise actual file loss and recovery with temporary synthetic data first:
+
+```bash
+python -m database.inventory_response_history recovery-demo
+```
+
+Expect `response_history_recovery_exercise_passed`, `original_journal_removed: true`,
+`exact_bytes_restored: true`, `backup_event_count: 1` and `restored_event_count: 2`.
+The native SQLite/Ed25519 exercise calls the backup CLI, deletes the original journal,
+rejects a wrong backup pin, restores exact bytes at a new path and signs/verifies
+a new synthetic response before recording it through the normal record CLI.
+It then proves the unchanged older backup fails the newer head but still passes
+its older pin. That final success is why an old selected pin cannot establish freshness.
+The original assessment stays unchanged. Keys and all artifacts are temporary;
+stdout omits journal IDs, heads and reviewer claims. Historical signature replay,
+global latest state, accepted ownership and remediation remain false. The fixed
+fixture clocks describe synthetic claims, not current authority state. Prepared
+with Codex assistance. Keep separate actual backups and independently retained pins.
+
 Close all writers first. Select the journal ID, audience and logical head independently:
 
 ```bash
