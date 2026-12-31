@@ -202,6 +202,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     commands = parser.add_subparsers(dest='command',required=True)
     commands.add_parser('demo',allow_abbrev=False)
+    commands.add_parser('recovery-demo',allow_abbrev=False)
     for name in ('initialize','inspect','backup','restore'):
         sub = commands.add_parser(name,allow_abbrev=False)
         sub.add_argument('journal',type=Path);sub.add_argument('--audience',required=True)
@@ -212,9 +213,9 @@ def main(argv=None):
         if name == 'restore':sub.add_argument('--expected-backup-sha256',required=True)
     args=parser.parse_args(argv)
     try:
-        if args.command == 'demo':
+        if args.command in ('demo','recovery-demo'):
             from engine.demo_task_authority import exercise
-            result=exercise(retain_history=True)
+            result=exercise(retain_history=True,recover_backup=args.command=='recovery-demo')
         elif args.command == 'initialize':result=initialize(args.journal,audience=args.audience)
         elif args.command in ('backup','restore'):
             result=copy_history(args.journal,args.output,

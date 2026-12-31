@@ -1,7 +1,7 @@
 """Exercise exact task/team key attribution with temporary native evidence and keys."""
 
 import base64
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, redirect_stderr
 from datetime import date, datetime, timezone
 from io import StringIO
 import json
@@ -14,7 +14,9 @@ from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
 
 
-def exercise(*, retain_history=False):
+def exercise(*, retain_history=False, recover_backup=False):
+    if recover_backup and not retain_history:
+        raise ValueError('backup recovery exercise requires retained history')
     signer = authority._crypto()[0].generate()
     examples = Path(__file__).resolve().parents[1]/'examples'
     original = examples/'osquery-system-info-expanded.json'; export = original.read_bytes()
@@ -96,7 +98,61 @@ def exercise(*, retain_history=False):
             inspected=history.inspect(journal,expected_journal_id=selected['journal_id'],
                 expected_head_sha256=first['head_sha256'],audience='fixture-recipient')
             if inspected['event_count'] != 1:raise ValueError('history replay count differs')
+            if recover_backup:
+                flags=['--audience','fixture-recipient','--expected-journal-id',selected['journal_id'],
+                       '--expected-head-sha256',first['head_sha256']]
+                backup=root/'backup.sqlite';restored=root/'restored.sqlite'
+                with redirect_stdout(StringIO()) as output:
+                    code=history.main(['backup',str(journal),'--output',str(backup),*flags])
+                if code != 0:raise ValueError('backup command failed')
+                backup_receipt=json.loads(output.getvalue());backup_bytes=backup.read_bytes()
+                journal.unlink()
+                with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                    code=history.main(['restore',str(backup),'--output',str(restored),
+                        '--expected-backup-sha256','0'*64,*flags])
+                if code != 2 or restored.exists():raise ValueError('wrong backup pin published a restore')
+                with redirect_stdout(StringIO()):
+                    code=history.main(['restore',str(backup),'--output',str(restored),
+                        '--expected-backup-sha256',backup_receipt['backup_sha256'],*flags])
+                if code != 0 or restored.read_bytes()!=backup_bytes:raise ValueError('exact backup restore failed')
+                second_response=review._render(response|dict(decision='needs_information',note='Synthetic follow-up after restore.'))
+                response_path=root/'response2';response_path.write_bytes(second_response);response_path.chmod(0o600)
+                common2=common.copy();common2[common2.index('--response')+1]=str(response_path)
+                common2[common2.index('--expected-response-sha256')+1]=authority.digest(second_response)
+                signed2,checked2=root/'attestation2',root/'checked2'
+                with redirect_stdout(StringIO()):
+                    code=authority.main(['sign',*common2,'--seed-file',str(root/'seed'),'--key-id','fixture-team-key',
+                        '--issued-at','2026-12-27T09:00:00Z','--expires-at','2026-12-27T10:00:00Z','--output',str(signed2)])
+                if code != 0:raise ValueError('follow-up signing failed')
+                with redirect_stdout(StringIO()):
+                    code=authority.main(['verify',*common2,'--attestation',str(signed2),
+                        '--expected-attestation-sha256',authority.digest(signed2.read_bytes()),'--output',str(checked2)])
+                if code != 0:raise ValueError('follow-up verification failed')
+                with redirect_stdout(StringIO()) as output:
+                    code=authority.main(['record',*common2,'--attestation',str(signed2),
+                        '--expected-attestation-sha256',authority.digest(signed2.read_bytes()),
+                        '--report',str(checked2),'--expected-report-sha256',authority.digest(checked2.read_bytes()),
+                        '--journal',str(restored),'--expected-journal-id',selected['journal_id'],
+                        '--expected-head-sha256',first['head_sha256']])
+                if code != 0:raise ValueError('restored history did not accept verified successor')
+                successor=json.loads(output.getvalue())
+                selected_head=dict(expected_journal_id=selected['journal_id'],audience='fixture-recipient')
+                if history.inspect(restored,expected_head_sha256=successor['head_sha256'],**selected_head)['event_count']!=2:
+                    raise ValueError('restored successor history differs')
+                try:history.inspect(backup,expected_head_sha256=successor['head_sha256'],**selected_head)
+                except ValueError:pass
+                else:raise ValueError('stale backup passed newer head')
+                if (history.inspect(backup,expected_head_sha256=first['head_sha256'],**selected_head)['event_count']!=1
+                        or backup.read_bytes()!=backup_bytes or journal.exists()):
+                    raise ValueError('backup or removed original changed unexpectedly')
         if database.read_bytes() != before: raise ValueError('assessment changed')
+    if recover_backup:
+        return dict(status='response_history_recovery_exercise_passed',original_journal_removed=True,
+            wrong_backup_pin_rejected=True,exact_bytes_restored=True,backup_event_count=1,restored_event_count=2,
+            verified_successor_recorded=True,backup_unchanged=True,older_backup_rejects_newer_head=True,
+            older_backup_accepts_older_head=True,latest_global_state_verified=False,historical_signatures_reverified=False,
+            assessment_unchanged=True,native_sqlite=True,native_ed25519=True,accepted_ownership=False,
+            remediation_performed=False,artifacts_retained=False)
     if retain_history:
         return dict(status='response_history_exercise_passed',event_count=1,exact_retry_recovered=True,
             complete_history_reproduced=True,assessment_unchanged=True,native_sqlite=True,native_ed25519=True,
