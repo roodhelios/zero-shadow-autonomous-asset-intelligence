@@ -22,6 +22,11 @@ these proposal outcomes do and do not establish.
 
 ## Try a complete local workflow
 
+Inspect an exercise before running it with `python -m engine explain inventory`.
+For machine-readable inspection, add `--format json`. The command shows the exact
+bundled module command, declared dependencies and workflow guide without importing
+an exercise or checking installed readiness. See [catalog inspection](docs/local-workflows.md#inspect-a-bundled-exercise).
+
 From the repository root, on POSIX with Python 3.11 or newer:
 
 ```bash

@@ -65,6 +65,9 @@ def main(argv=None):
     catalog.add_argument("--format", choices=("text", "json"), default="text")
     demo = commands.add_parser("demo", help="run one temporary synthetic exercise")
     demo.add_argument("workflow", choices=[item[0] for item in WORKFLOWS])
+    explain = commands.add_parser('explain',help='inspect an exercise without importing or running it',allow_abbrev=False)
+    explain.add_argument('workflow',choices=[item[0] for item in WORKFLOWS])
+    explain.add_argument('--format',choices=('text','json'),default='text')
     commands.add_parser("inventory", help="retain and reproduce saved osquery inventory")
     commands.add_parser("discover-s3", help="import a saved S3 bucket listing without AWS access")
     commands.add_parser("s3-policy", help="bind saved policy-status and reviewed findings to an S3 identity")
@@ -85,7 +88,21 @@ def main(argv=None):
             print("Run: python -m engine demo NAME")
             print("Retained files and limits: docs/local-workflows.md")
         return 0
-    _, module, dependencies, _ = next(item for item in WORKFLOWS if item[0] == args.workflow)
+    name, module, dependencies, description = next(item for item in WORKFLOWS if item[0] == args.workflow)
+    if args.command == 'explain':
+        value=dict(schema_version=1,name=name,module='engine.'+module,
+            command=['python','-m','engine.'+module],demo_command=['python','-m','engine','demo',name],
+            dependencies=dependencies,description=description,guide='docs/local-workflows.md',
+            executed=False,dependencies_checked=False)
+        if args.format == 'json':print(json.dumps(value,sort_keys=True))
+        else:
+            print(name+': '+description)
+            print('Underlying command: '+' '.join(value['command']))
+            print('Catalog command: '+' '.join(value['demo_command']))
+            print('Declared dependencies: '+dependencies+' (not checked or installed)')
+            print('Guide: '+value['guide'])
+            print('Inspection only. No exercise imported or executed.')
+        return 0
     try:
         selected = importlib.import_module("engine." + module)
     except ImportError:
