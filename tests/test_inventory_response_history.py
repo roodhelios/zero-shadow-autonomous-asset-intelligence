@@ -18,6 +18,26 @@ from tests import test_inventory_task_authority as authority_tests
 
 
 class ResponseHistoryTests(unittest.TestCase):
+    def test_verify_backup_cli_keeps_original_and_retains_no_restore(self):
+        first=self.retain();raw=self.journal.read_bytes()
+        args=['verify-backup',str(self.journal),'--audience','fixture-recipient',
+            '--expected-journal-id',self.selected['journal_id'],
+            '--expected-head-sha256',first['head_sha256'],
+            '--expected-backup-sha256',authority.digest(raw)]
+        before={p.name for p in self.root.iterdir()}
+        with redirect_stdout(StringIO()) as out:self.assertEqual(history.main(args),0)
+        result=json.loads(out.getvalue())
+        self.assertEqual(result['status'],'response_history_backup_verified')
+        self.assertFalse(result['artifacts_retained']);self.assertFalse(result['backup_latest_verified'])
+        self.assertEqual(self.journal.read_bytes(),raw)
+        self.assertEqual({p.name for p in self.root.iterdir()},before)
+        for flag in ('--expected-backup-sha256','--expected-head-sha256'):
+            changed=args.copy();changed[changed.index(flag)+1]='0'*64
+            with redirect_stdout(StringIO()) as out,redirect_stderr(StringIO()) as err:
+                self.assertEqual(history.main(changed),2)
+            self.assertEqual(out.getvalue(),'');self.assertNotIn(str(self.root),err.getvalue())
+            self.assertEqual(self.journal.read_bytes(),raw)
+
     packet = authority_tests.TaskAuthorityTests.packet
     response = authority_tests.TaskAuthorityTests.response
     sign = authority_tests.TaskAuthorityTests.sign

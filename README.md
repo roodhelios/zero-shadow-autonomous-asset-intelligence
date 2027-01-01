@@ -1,5 +1,11 @@
 # Zero Shadow
 
+Check a retained response-history backup before choosing a persistent restore with
+`python -m database.inventory_response_history verify-backup --help`. The
+[closed-backup guide](docs/response-history.md#back-up-and-restore-a-closed-selected-history)
+requires independently retained byte, identity, audience and head selections.
+Verification leaves the backup unchanged and retains no restored destination.
+
 Local asset intelligence that traces supplied observations to explainable risk,
 ownership proposals and dated remediation plans.
 

@@ -105,6 +105,25 @@ rechecks only its selected report. Global latest state stays unverified.
 
 ## Back up and restore a closed selected history
 
+To check an existing closed backup without keeping a restored destination:
+
+```bash
+python -m database.inventory_response_history verify-backup /private/backup.sqlite \
+  --audience AUDIENCE --expected-journal-id JOURNAL_ID \
+  --expected-head-sha256 HEAD_PIN --expected-backup-sha256 BACKUP_PIN
+```
+
+Select all four values independently. Expect `response_history_backup_verified`,
+`artifacts_retained: false` and `backup_latest_verified: false`. The command uses
+the existing restore validator on an exact captured private temporary copy, then
+removes it. It checks the byte pin before SQLite parsing and reproduces the complete
+selected logical history. The backup remains unchanged; no persistent restored
+path is created. Wrong byte/head pins, identity, audience, sidecars or invalid
+private-file state reject with exit 2 and no success output. Existing restore
+limits and cooperative closed-writer assumptions still apply. This does not
+authenticate historical signatures, prove a globally latest checkpoint or authorize
+recovery. Prepared with Codex assistance.
+
 To exercise actual file loss and recovery with temporary synthetic data first:
 
 ```bash

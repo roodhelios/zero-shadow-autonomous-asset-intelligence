@@ -198,25 +198,37 @@ def copy_history(path, output, *, expected_backup_sha256=None, **selection):
                 backup_latest_verified=False)
 
 
+def verify_backup(path, *, expected_backup_sha256, **selection):
+    """Check captured backup bytes without retaining a restored destination."""
+    with tempfile.TemporaryDirectory(prefix='response-backup-check-') as temporary:
+        result=copy_history(path,Path(temporary)/'checked.sqlite',
+            expected_backup_sha256=expected_backup_sha256,**selection)
+    return dict(result,status='response_history_backup_verified',artifacts_retained=False)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,allow_abbrev=False)
     commands = parser.add_subparsers(dest='command',required=True)
     commands.add_parser('demo',allow_abbrev=False)
     commands.add_parser('recovery-demo',allow_abbrev=False)
-    for name in ('initialize','inspect','backup','restore'):
+    for name in ('initialize','inspect','backup','restore','verify-backup'):
         sub = commands.add_parser(name,allow_abbrev=False)
         sub.add_argument('journal',type=Path);sub.add_argument('--audience',required=True)
         if name != 'initialize':
             sub.add_argument('--expected-journal-id',required=True)
             sub.add_argument('--expected-head-sha256',required=True)
         if name in ('backup','restore'):sub.add_argument('--output',type=Path,required=True)
-        if name == 'restore':sub.add_argument('--expected-backup-sha256',required=True)
+        if name in ('restore','verify-backup'):sub.add_argument('--expected-backup-sha256',required=True)
     args=parser.parse_args(argv)
     try:
         if args.command in ('demo','recovery-demo'):
             from engine.demo_task_authority import exercise
             result=exercise(retain_history=True,recover_backup=args.command=='recovery-demo')
         elif args.command == 'initialize':result=initialize(args.journal,audience=args.audience)
+        elif args.command == 'verify-backup':
+            result=verify_backup(args.journal,expected_backup_sha256=args.expected_backup_sha256,
+                expected_journal_id=args.expected_journal_id,
+                expected_head_sha256=args.expected_head_sha256,audience=args.audience)
         elif args.command in ('backup','restore'):
             result=copy_history(args.journal,args.output,
                 expected_backup_sha256=args.expected_backup_sha256 if args.command == 'restore' else None,
