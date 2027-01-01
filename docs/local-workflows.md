@@ -1,5 +1,21 @@
 # Local workflow reference
 
+## Inspect a bundled exercise
+
+```bash
+python -m engine explain inventory
+python -S -m engine explain ec2-approval --format json
+```
+
+The standard-library-only inspector shows the selected fixed module command, its
+catalog command, description, declared requirements and this guide. JSON includes
+`executed: false` and `dependencies_checked: false`. Listing, help and explanation
+do not import exercise modules, open databases, install packages or contact services.
+Optional signing dependencies remain necessary when actually running their demos.
+The command is navigation, not a readiness check, installer or sandbox. Only fixed
+catalog names are accepted; supplied strings never become module paths. Existing
+`demo` execution and retained-file routing are unchanged. Prepared with Codex assistance.
+
 Run commands from the repository root. Start with the [quickstart](../README.md)
 or `python -m engine list` to choose a temporary exercise. This reference preserves
 the detailed retained-file commands and their trust boundaries.
