@@ -14,9 +14,11 @@ from database.inventory_assessment_cli import retain_assessment
 from database.inventory_cli import store_export
 
 
-def exercise(*, retain_history=False, recover_backup=False):
-    if recover_backup and not retain_history:
-        raise ValueError('backup recovery exercise requires retained history')
+def exercise(*, retain_history=False, recover_backup=False, compare_backups=False):
+    if (recover_backup or compare_backups) and not retain_history:
+        raise ValueError('backup exercises require retained history')
+    if recover_backup and compare_backups:
+        raise ValueError('choose one backup exercise')
     signer = authority._crypto()[0].generate()
     examples = Path(__file__).resolve().parents[1]/'examples'
     original = examples/'osquery-system-info-expanded.json'; export = original.read_bytes()
@@ -98,6 +100,61 @@ def exercise(*, retain_history=False, recover_backup=False):
             inspected=history.inspect(journal,expected_journal_id=selected['journal_id'],
                 expected_head_sha256=first['head_sha256'],audience='fixture-recipient')
             if inspected['event_count'] != 1:raise ValueError('history replay count differs')
+            if compare_backups:
+                from database import inventory_task_history_compare as comparison
+                left,right=root/'left.sqlite',root/'right.sqlite'
+                selection=dict(expected_journal_id=selected['journal_id'],audience='fixture-recipient')
+                for destination in (left,right):
+                    history.copy_history(journal,destination,expected_head_sha256=first['head_sha256'],**selection)
+                heads=[]
+                for number,(target,decision) in enumerate(((left,'decline_proposal'),(right,'needs_information'))):
+                    response2=review._render(response|dict(decision=decision,note='Synthetic competing response.'))
+                    response_path=root/('branch-response-'+str(number));response_path.write_bytes(response2)
+                    common2=common.copy();common2[common2.index('--response')+1]=str(response_path)
+                    common2[common2.index('--expected-response-sha256')+1]=authority.digest(response2)
+                    signed2,checked2=root/('branch-signature-'+str(number)),root/('branch-review-'+str(number))
+                    with redirect_stdout(StringIO()):
+                        code=authority.main(['sign',*common2,'--seed-file',str(root/'seed'),'--key-id','fixture-team-key',
+                            '--issued-at','2026-12-27T09:00:00Z','--expires-at','2026-12-27T10:00:00Z','--output',str(signed2)])
+                    if code!=0:raise ValueError('branch response signing failed')
+                    with redirect_stdout(StringIO()):
+                        code=authority.main(['verify',*common2,'--attestation',str(signed2),
+                            '--expected-attestation-sha256',authority.digest(signed2.read_bytes()),'--output',str(checked2)])
+                    if code!=0:raise ValueError('branch response verification failed')
+                    with redirect_stdout(StringIO()) as output:
+                        code=authority.main(['record',*common2,'--attestation',str(signed2),
+                            '--expected-attestation-sha256',authority.digest(signed2.read_bytes()),
+                            '--report',str(checked2),'--expected-report-sha256',authority.digest(checked2.read_bytes()),
+                            '--journal',str(target),'--expected-journal-id',selected['journal_id'],
+                            '--expected-head-sha256',first['head_sha256']])
+                    if code!=0:raise ValueError('branch response retention failed')
+                    heads.append(json.loads(output.getvalue())['head_sha256'])
+                originals=[path.read_bytes() for path in (left,right)];flags=[]
+                for side,path,head in zip(('left','right'),(left,right),heads):
+                    flags+=['--'+side,str(path),'--expected-'+side+'-head-sha256',head,
+                            '--expected-'+side+'-backup-sha256',authority.digest(path.read_bytes())]
+                flags+=['--expected-journal-id',selected['journal_id'],'--audience','fixture-recipient']
+                report_path=root/'comparison.json'
+                with redirect_stdout(StringIO()) as output:
+                    code=comparison.main(['compare',*flags,'--output',str(report_path)])
+                if code!=0:raise ValueError('backup comparison command failed')
+                report=json.loads(report_path.read_bytes())
+                with redirect_stdout(StringIO()):
+                    code=comparison.main(['verify',*flags,'--comparison',str(report_path),
+                        '--expected-comparison-sha256',authority.digest(report_path.read_bytes())])
+                if code!=0:raise ValueError('backup comparison receipt failed')
+                edited=report|dict(right_entries=report['right_entries'][:-1]);report_path.write_bytes(review._render(edited))
+                with redirect_stdout(StringIO()),redirect_stderr(StringIO()):
+                    code=comparison.main(['verify',*flags,'--comparison',str(report_path),
+                        '--expected-comparison-sha256',authority.digest(report_path.read_bytes())])
+                if code!=2:raise ValueError('repinned omitted backup tail accepted')
+                if originals!=[path.read_bytes() for path in (left,right)] or database.read_bytes()!=before:
+                    raise ValueError('comparison changed supplied evidence')
+                if report['relationship']!='diverged' or report['common_prefix_count']!=1:
+                    raise ValueError('native branch relationship differed')
+                return comparison._summary(report,'task_response_backup_comparison_exercise_passed',
+                    complete_comparison_reproduced=True,repinned_omitted_tail_rejected=True,
+                    native_sqlite=True,native_ed25519=True,artifacts_retained=False)
             if recover_backup:
                 flags=['--audience','fixture-recipient','--expected-journal-id',selected['journal_id'],
                        '--expected-head-sha256',first['head_sha256']]

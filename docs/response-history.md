@@ -105,6 +105,10 @@ rechecks only its selected report. Global latest state stays unverified.
 
 ## Back up and restore a closed selected history
 
+For competing copies, use the [task-response backup comparison](task-response-backup-comparison.md).
+It checks both independent byte/head selections and preserves both tails without
+selecting a winner. The identity-response acceptance comparator uses another format.
+
 To check an existing closed backup without keeping a restored destination:
 
 ```bash
