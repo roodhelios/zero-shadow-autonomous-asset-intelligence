@@ -1,13 +1,17 @@
 # Zero Shadow
 
+Local asset intelligence that traces supplied observations to explainable risk,
+ownership proposals and dated remediation plans.
+
 Check a retained response-history backup before choosing a persistent restore with
 `python -m database.inventory_response_history verify-backup --help`. The
 [closed-backup guide](docs/response-history.md#back-up-and-restore-a-closed-selected-history)
 requires independently retained byte, identity, audience and head selections.
 Verification leaves the backup unchanged and retains no restored destination.
-
-Local asset intelligence that traces supplied observations to explainable risk,
-ownership proposals and dated remediation plans.
+For two competing task-response backups, run
+`python -m database.inventory_task_history_compare demo`. The [comparison guide](docs/task-response-backup-comparison.md)
+keeps both histories visible and supports complete recipient reproduction without
+choosing a recovery winner.
 
 Import saved osquery, EC2 or S3 JSON, correlate scoped identities, then retain and
 reproduce evidence in SQLite. All bundled examples are synthetic. The project does
